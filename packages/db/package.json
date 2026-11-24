@@ -11,7 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "tsx --test tests/rls.test.ts"
+    "test": "tsx --test tests/rls.test.ts tests/security-penetration.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.4.1",

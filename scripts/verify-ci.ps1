@@ -45,6 +45,14 @@ Write-Host "Step 8: Executing test suites across all packages..." -ForegroundCol
 pnpm turbo test
 if ($LASTEXITCODE -ne 0) { throw "Test suites failed" }
 
+Write-Host "Step 9: Executing Load & Stress Benchmark (1,000 attendance records)..." -ForegroundColor Yellow
+pnpm --filter @school-saas/api exec tsx ../../load-tests/attendance-burst.node.ts
+if ($LASTEXITCODE -ne 0) { throw "Load benchmark failed" }
+
+Write-Host "Step 10: Executing Disaster Recovery & Tampered Backup Drill..." -ForegroundColor Yellow
+powershell -ExecutionPolicy Bypass -File "$RootDir\scripts\test-disaster-recovery.ps1"
+if ($LASTEXITCODE -ne 0) { throw "Disaster recovery drill failed" }
+
 Write-Host "==========================================================" -ForegroundColor Green
 Write-Host " CI Verification Pipeline Completed Successfully!" -ForegroundColor Green
 Write-Host "==========================================================" -ForegroundColor Green

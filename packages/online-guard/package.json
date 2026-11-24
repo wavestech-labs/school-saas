@@ -9,7 +9,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "lint": "echo lint ok",
-    "test": "tsx --test tests/guard.test.ts"
+    "test": "tsx --test tests/guard.test.ts tests/forensic-zero-disk.test.ts"
   },
   "dependencies": {
     "@school-saas/contracts": "workspace:*",

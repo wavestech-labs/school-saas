@@ -1,0 +1,212 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FastifyInstance } from 'fastify';
+import { prisma, withTenantContext } from '@school-saas/db';
+import { buildApp } from '../src/server.js';
+import { closeNotificationServices } from '../src/services/notifications.js';
+
+let app: FastifyInstance;
+
+test('Deep Testing 3: Concurrency & Race-Condition Verification', async (t) => {
+  await prisma.$connect();
+  app = await buildApp();
+  await app.ready();
+
+  const schoolA = await prisma.school.findUniqueOrThrow({ where: { code: 'school-a' } });
+
+  const teacherLogin = await app.inject({
+    method: 'POST',
+    url: '/v1/auth/login',
+    payload: { email: 'teacher@school-a.com', password: 'Password@123', schoolId: schoolA.id },
+  });
+  const teacherToken = teacherLogin.json().accessToken;
+
+  const adminLogin = await app.inject({
+    method: 'POST',
+    url: '/v1/auth/login',
+    payload: { email: 'admin@school-a.com', password: 'Password@123', schoolId: schoolA.id },
+  });
+  const adminToken = adminLogin.json().accessToken;
+
+  const students = await prisma.student.findMany({
+    where: { schoolId: schoolA.id },
+    take: 3,
+  });
+
+  t.after(async () => {
+    await closeNotificationServices();
+    await app.close();
+  });
+
+  // ---------------------------------------------------------------------------
+  // 1. Concurrent In-Flight Attendance with Same Idempotency Key (Deduplication)
+  // ---------------------------------------------------------------------------
+  await t.test('1. Parallel Attendance Submissions: Identical idempotencyKey resolves safely with 0 duplicates', async () => {
+    const sharedKey = `race-idemp-${Date.now()}`;
+    const testDate = '2026-11-25';
+
+    const payload = {
+      date: testDate,
+      records: [
+        { studentId: students[0].id, status: 'PRESENT' },
+        { studentId: students[1].id, status: 'PRESENT' },
+      ],
+      idempotencyKey: sharedKey,
+    };
+
+    // Fire 5 identical requests concurrently in parallel
+    const requests = Array.from({ length: 5 }, () =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/attendance/bulk',
+        headers: { authorization: `Bearer ${teacherToken}`, 'x-school-id': schoolA.id },
+        payload,
+      })
+    );
+
+    const responses = await Promise.all(requests);
+
+    // All must succeed (200 OK) without 500 error or crash
+    for (const res of responses) {
+      assert.equal(res.statusCode, 200, `Concurrent request failed: ${res.body}`);
+      assert.equal(res.json().success, true);
+    }
+
+    // Verify exactly 2 rows exist in DB for this date (no duplicate student entries)
+    const count = await prisma.attendanceRecord.count({
+      where: {
+        schoolId: schoolA.id,
+        studentId: { in: [students[0].id, students[1].id] },
+        attendanceDate: new Date(testDate),
+      },
+    });
+
+    assert.equal(count, 2, 'Must have exactly 2 records, duplicate rows were created!');
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2. High-Contention Concurrent Roll-Call Updates (Last-Write-Wins Consistency)
+  // ---------------------------------------------------------------------------
+  await t.test('2. Concurrent Conflicting Status Updates: Last-write-wins cleanly without deadlock', async () => {
+    const testDate = '2026-11-26';
+    const targetStudentId = students[0].id;
+
+    // Fire 10 simultaneous conflicting status updates (alternating PRESENT and ABSENT)
+    const requests = Array.from({ length: 10 }, (_, i) =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/attendance/bulk',
+        headers: { authorization: `Bearer ${teacherToken}`, 'x-school-id': schoolA.id },
+        payload: {
+          date: testDate,
+          records: [{ studentId: targetStudentId, status: i % 2 === 0 ? 'PRESENT' : 'ABSENT' }],
+          idempotencyKey: `contention-${Date.now()}-${i}`,
+        },
+      })
+    );
+
+    const responses = await Promise.all(requests);
+
+    // None should crash or fail with deadlock
+    for (const res of responses) {
+      assert.equal(res.statusCode, 200);
+    }
+
+    // Must still have exactly 1 record for this student/date
+    const record = await prisma.attendanceRecord.findMany({
+      where: {
+        schoolId: schoolA.id,
+        studentId: targetStudentId,
+        attendanceDate: new Date(testDate),
+      },
+    });
+
+    assert.equal(record.length, 1, 'Only 1 attendance record must exist per student per day');
+    assert.ok(['PRESENT', 'ABSENT'].includes(record[0].status));
+  });
+
+  // ---------------------------------------------------------------------------
+  // 3. Concurrent Transfer Certificate Issuance Race Condition
+  // ---------------------------------------------------------------------------
+  await t.test('3. Concurrent TC Issuance Race: Exactly 1 succeeds, remaining get 400', async () => {
+    const candidateStudent = students[2];
+
+    // Ensure student has clean status and no TC before test
+    await prisma.transferCertificate.deleteMany({ where: { studentId: candidateStudent.id } });
+    await prisma.student.update({ where: { id: candidateStudent.id }, data: { status: 'ACTIVE' } });
+
+    // 2 administrators simultaneously click "Issue TC"
+    const req1 = app.inject({
+      method: 'POST',
+      url: `/v1/academics/students/${candidateStudent.id}/transfer-certificate`,
+      headers: { authorization: `Bearer ${adminToken}`, 'x-school-id': schoolA.id },
+      payload: {
+        leavingReason: 'Relocation Admin 1',
+        lastClassPassed: '10-A',
+      },
+    });
+
+    const req2 = app.inject({
+      method: 'POST',
+      url: `/v1/academics/students/${candidateStudent.id}/transfer-certificate`,
+      headers: { authorization: `Bearer ${adminToken}`, 'x-school-id': schoolA.id },
+      payload: {
+        leavingReason: 'Relocation Admin 2',
+        lastClassPassed: '10-A',
+      },
+    });
+
+    const [res1, res2] = await Promise.all([req1, req2]);
+
+    const statuses = [res1.statusCode, res2.statusCode].sort();
+    // Exactly one 201 (Created) and one 400 (Already Issued)
+    assert.deepEqual(statuses, [201, 400], `Expected [201, 400] on race, got [${res1.statusCode}, ${res2.statusCode}]`);
+
+    // Verify in DB that only 1 TC exists
+    const tcs = await prisma.transferCertificate.findMany({
+      where: { studentId: candidateStudent.id },
+    });
+    assert.equal(tcs.length, 1, 'Exactly 1 TC must exist');
+  });
+
+  // ---------------------------------------------------------------------------
+  // 4. Concurrent Marks Upsert Contention
+  // ---------------------------------------------------------------------------
+  await t.test('4. Concurrent Marks Entry: Parallel marks entries upsert cleanly', async () => {
+    // Fetch an assessment in School A
+    const assessment = await prisma.examAssessment.findFirstOrThrow({
+      where: { schoolId: schoolA.id },
+    });
+
+    const requests = Array.from({ length: 6 }, (_, i) =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/academics/marks/bulk',
+        headers: { authorization: `Bearer ${teacherToken}`, 'x-school-id': schoolA.id },
+        payload: {
+          assessmentId: assessment.id,
+          entries: [
+            { studentId: students[0].id, marksObtained: 70 + i, remarks: `Attempt ${i}` },
+          ],
+        },
+      })
+    );
+
+    const responses = await Promise.all(requests);
+    for (const res of responses) {
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.json().success, true);
+    }
+
+    // Must have exactly 1 mark row for (school, student, assessment)
+    const marks = await prisma.studentMark.findMany({
+      where: {
+        schoolId: schoolA.id,
+        studentId: students[0].id,
+        assessmentId: assessment.id,
+      },
+    });
+
+    assert.equal(marks.length, 1, 'Only 1 student mark row must exist');
+  });
+});
