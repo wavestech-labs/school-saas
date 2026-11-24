@@ -2,12 +2,18 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { setAuthToken, setActiveSchoolId } from '@/lib/api';
+import {
+  setAuthToken,
+  setActiveSchoolId,
+  setActiveRole,
+  setCurrentUser,
+} from '@/lib/api';
+import { SquareButton, SquareInput, SquareBadge } from '@/components/ui/SquarePrimitives';
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = useState('Password@123');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -27,16 +33,31 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.message || data.error || 'Authentication failed');
+        throw new Error(data.message || data.error || 'Authentication rejected by security gate.');
       }
 
       setAuthToken(data.accessToken);
+      setCurrentUser(data.user);
 
       if (data.user.isSaasAdmin) {
+        setActiveRole('SAAS_SUPER_ADMIN');
         router.push('/saas-admin');
-      } else if (data.user.memberships.length > 0) {
-        setActiveSchoolId(data.user.memberships[0].schoolId);
-        router.push('/school-admin');
+      } else if (data.user.memberships && data.user.memberships.length > 0) {
+        const primaryMembership = data.user.memberships[0];
+        setActiveSchoolId(primaryMembership.schoolId);
+        setActiveRole(primaryMembership.role);
+
+        // Smart route by role
+        const role = primaryMembership.role;
+        if (role === 'TEACHER' || role === 'CLASS_TEACHER') {
+          router.push('/teacher/attendance');
+        } else if (role === 'ACCOUNTANT') {
+          router.push('/finance/cashier');
+        } else if (role === 'PARENT' || role === 'STUDENT') {
+          router.push('/portal/children');
+        } else {
+          router.push('/admin/dashboard');
+        }
       } else {
         router.push('/saas-admin');
       }
@@ -55,100 +76,124 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-slate-950">
-      <div className="w-full max-w-md rounded-xl bg-slate-900 p-8 border border-slate-800 shadow-2xl">
-        <div className="text-center mb-8">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-lg bg-blue-600 text-white font-bold text-xl mb-3">
-            SS
+    <div className="flex min-h-screen items-center justify-center p-4 bg-slate-950 font-mono">
+      <div className="w-full max-w-xl bg-slate-900 border border-slate-700 shadow-2xl p-6">
+        {/* Terminal Header */}
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-6">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 bg-blue-500"></span>
+            <span className="text-xs font-bold uppercase tracking-widest text-white">
+              SCHOOL MANAGEMENT ERP // AUTH GATEWAY
+            </span>
           </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">School SaaS Portal</h1>
-          <p className="text-sm text-slate-400 mt-1">Multi-Tenant Management & Control Plane</p>
+          <SquareBadge status="SECURE" variant="active" />
         </div>
 
         {error && (
-          <div className="mb-6 rounded-lg bg-red-950/60 border border-red-800/80 p-3 text-sm text-red-300">
-            {error}
+          <div className="mb-4 bg-red-950/80 border border-red-600 p-2.5 text-xs text-red-200">
+            [SECURITY REJECTION]: {error}
           </div>
         )}
 
+        {/* Login Form */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleLogin();
           }}
-          className="space-y-4"
+          className="space-y-4 mb-6"
         >
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-              Email Address
-            </label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@saas.local"
-              className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
+          <SquareInput
+            label="User Identity / Email"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="admin@school-a.com"
+          />
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••••••"
-              className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
+          <SquareInput
+            label="Security Passphrase"
+            type="password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••••••"
+          />
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-blue-600 hover:bg-blue-500 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50 mt-2"
-          >
-            {loading ? 'Authenticating...' : 'Sign In'}
-          </button>
+          <div className="pt-2">
+            <SquareButton
+              type="submit"
+              variant="primary"
+              size="md"
+              className="w-full"
+              disabled={loading}
+            >
+              {loading ? '[ VERIFYING CREDENTIALS... ]' : 'AUTHENTICATE & ENTER'}
+            </SquareButton>
+          </div>
         </form>
 
-        <div className="mt-8 border-t border-slate-800 pt-6">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 text-center">
-            Quick 1-Click Demo Accounts
-          </p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <button
-              onClick={() => setDemoCredentials('admin@saas.local')}
-              className="rounded bg-slate-800 hover:bg-slate-700 p-2 text-slate-300 text-left border border-slate-700"
-            >
-              <div className="font-semibold text-white">SaaS Admin</div>
-              <div className="text-[10px] text-slate-400">Control Plane</div>
-            </button>
-            <button
-              onClick={() => setDemoCredentials('admin@school-a.com')}
-              className="rounded bg-slate-800 hover:bg-slate-700 p-2 text-slate-300 text-left border border-slate-700"
-            >
-              <div className="font-semibold text-white">School A Admin</div>
-              <div className="text-[10px] text-slate-400">Delhi Public</div>
-            </button>
-            <button
-              onClick={() => setDemoCredentials('teacher@school-a.com')}
-              className="rounded bg-slate-800 hover:bg-slate-700 p-2 text-slate-300 text-left border border-slate-700"
-            >
-              <div className="font-semibold text-white">Teacher A</div>
-              <div className="text-[10px] text-slate-400">Attendance</div>
-            </button>
-            <button
-              onClick={() => setDemoCredentials('parent@school-a.com')}
-              className="rounded bg-slate-800 hover:bg-slate-700 p-2 text-slate-300 text-left border border-slate-700"
-            >
-              <div className="font-semibold text-white">Parent A</div>
-              <div className="text-[10px] text-slate-400">Fee Status</div>
-            </button>
+        {/* Demo Fast-Switch Panel */}
+        <div className="border-t border-slate-800 pt-4">
+          <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-2">
+            QUICK DEMO PERSONA LOGIN (ONE-CLICK):
           </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <SquareButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDemoCredentials('admin@saas.local')}
+            >
+              Super Admin
+            </SquareButton>
+            <SquareButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDemoCredentials('admin@school-a.com')}
+            >
+              School Admin
+            </SquareButton>
+            <SquareButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDemoCredentials('teacher@school-a.com')}
+            >
+              Teacher
+            </SquareButton>
+            <SquareButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDemoCredentials('parent@school-a.com')}
+            >
+              Parent
+            </SquareButton>
+            <SquareButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDemoCredentials('admin@school-b.com')}
+            >
+              School B (Tenant B)
+            </SquareButton>
+            <SquareButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDemoCredentials('teacher@school-b.com')}
+            >
+              Teacher B
+            </SquareButton>
+          </div>
+        </div>
+
+        <div className="mt-6 pt-3 border-t border-slate-800 text-[10px] text-slate-500 flex justify-between">
+          <span>POLICY: NO-PERSISTENT-SENSITIVE-CACHE</span>
+          <span>POSTGRES RLS: ENFORCED</span>
         </div>
       </div>
     </div>

@@ -77,6 +77,7 @@ export function OnlineGuardProvider({
       {showOverlay && state.status === 'LOCKED' && (
         <LockOverlay
           reason={state.reason || 'Connection lost or session unverified'}
+          connectionState={state.connectionState}
           onRetry={() => manager.verifyNow()}
         />
       )}

@@ -2,6 +2,8 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 let inMemoryToken: string | null = null;
 let activeSchoolId: string | null = null;
+let activeRole: string | null = null;
+let currentUser: Record<string, unknown> | null = null;
 
 export function setAuthToken(token: string | null) {
   inMemoryToken = token;
@@ -28,6 +30,32 @@ export function setActiveSchoolId(id: string | null) {
 
 export function getActiveSchoolId(): string | null {
   return activeSchoolId;
+}
+
+export function setActiveRole(role: string | null) {
+  activeRole = role;
+}
+
+export function getActiveRole(): string | null {
+  return activeRole;
+}
+
+export function setCurrentUser(user: Record<string, unknown> | null) {
+  currentUser = user;
+}
+
+export function getCurrentUser(): Record<string, unknown> | null {
+  return currentUser;
+}
+
+export function clearClientSession() {
+  inMemoryToken = null;
+  activeSchoolId = null;
+  activeRole = null;
+  currentUser = null;
+  if (typeof window !== 'undefined') {
+    sessionStorage.clear();
+  }
 }
 
 export async function fetchWithAuth<T>(path: string, options: RequestInit = {}): Promise<T> {

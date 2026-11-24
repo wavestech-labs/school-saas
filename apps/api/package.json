@@ -8,7 +8,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
     "lint": "echo lint ok",
-    "test": "tsx --test --test-concurrency=1 tests/api.test.ts tests/academic.test.ts tests/security-penetration.test.ts tests/concurrency.test.ts tests/financial-audit.test.ts tests/chaos-resilience.test.ts tests/e2e-workflow.test.ts"
+    "test": "tsx --test --test-concurrency=1 tests/api.test.ts tests/academic.test.ts tests/security-penetration.test.ts tests/concurrency.test.ts tests/financial-audit.test.ts tests/chaos-resilience.test.ts tests/e2e-workflow.test.ts tests/v1-acceptance-suite.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",

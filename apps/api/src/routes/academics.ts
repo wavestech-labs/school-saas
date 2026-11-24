@@ -18,6 +18,46 @@ import { issueTransferCertificate } from '../services/transferCertificate.js';
 import { enqueueNotification } from '../services/notifications.js';
 
 export async function academicRoutes(fastify: FastifyInstance) {
+  // 0. List Assessments in School
+  fastify.get(
+    '/assessments',
+    {
+      preHandler: [
+        authenticateToken,
+        requireActiveSchool,
+        requireSchoolRole([
+          SchoolRole.SCHOOL_ADMIN,
+          SchoolRole.TEACHER,
+          SchoolRole.CLASS_TEACHER,
+          SchoolRole.EXAM_CONTROLLER,
+          SchoolRole.PRINCIPAL,
+        ]),
+      ],
+    },
+    async (request, reply) => {
+      const schoolId = request.schoolContext!.id;
+      const assessments = await prisma.examAssessment.findMany({
+        where: { schoolId },
+        include: {
+          term: true,
+          subject: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      return reply.send({
+        assessments: assessments.map((a) => ({
+          id: a.id,
+          name: a.name,
+          maxMarks: a.maxMarks,
+          termName: a.term.name,
+          subjectName: a.subject.name,
+          subjectCode: a.subject.code,
+        })),
+      });
+    }
+  );
+
   // 1. Bulk marks entry for an assessment (Teacher / School Admin)
   fastify.post(
     '/marks/bulk',

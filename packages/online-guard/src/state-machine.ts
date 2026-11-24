@@ -1,7 +1,17 @@
 export type LockStatus = 'VERIFIED' | 'LOCKED';
 
+export type ConnectionState =
+  | 'CONNECTED'
+  | 'NETWORK_UNAVAILABLE'
+  | 'SERVER_UNAVAILABLE'
+  | 'AUTHENTICATION_REQUIRED'
+  | 'ACCESS_REVOKED'
+  | 'SESSION_EXPIRED'
+  | 'VERIFICATION_PENDING';
+
 export interface GuardState {
   status: LockStatus;
+  connectionState: ConnectionState;
   reason: string | null;
   lastVerifiedAt: number | null;
 }
@@ -16,6 +26,7 @@ export type StateListener = (state: GuardState) => void;
 export class OnlineGuardManager {
   private state: GuardState = {
     status: 'LOCKED',
+    connectionState: 'VERIFICATION_PENDING',
     reason: 'Initializing connection verification...',
     lastVerifiedAt: null,
   };
@@ -70,9 +81,10 @@ export class OnlineGuardManager {
   /**
    * Immediately wipes all in-memory school data and mounts the lock screen.
    */
-  public lock(reason: string) {
+  public lock(reason: string, connectionState: ConnectionState = 'SERVER_UNAVAILABLE') {
     this.state = {
       status: 'LOCKED',
+      connectionState,
       reason,
       lastVerifiedAt: this.state.lastVerifiedAt,
     };
@@ -92,6 +104,7 @@ export class OnlineGuardManager {
   public unlock() {
     this.state = {
       status: 'VERIFIED',
+      connectionState: 'CONNECTED',
       reason: null,
       lastVerifiedAt: Date.now(),
     };
@@ -106,17 +119,24 @@ export class OnlineGuardManager {
       return false;
     }
 
+    this.state.connectionState = 'VERIFICATION_PENDING';
+    this.notify();
+
     try {
       const isValid = await this.verifySessionFn();
       if (isValid) {
         this.unlock();
         return true;
       } else {
-        this.lock('Session verification rejected or expired.');
+        this.lock('Session verification rejected or expired.', 'AUTHENTICATION_REQUIRED');
         return false;
       }
     } catch (err) {
-      this.lock('Network disconnected or server unavailable.');
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      this.lock(
+        'Network disconnected or server unavailable.',
+        isOffline ? 'NETWORK_UNAVAILABLE' : 'SERVER_UNAVAILABLE'
+      );
       return false;
     }
   }
