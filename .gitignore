@@ -1,0 +1,14 @@
+node_modules
+dist
+.next
+out
+.turbo
+*.log
+.env
+.env.local
+.env.*.local
+*.tsbuildinfo
+backups/
+*.dump
+*.enc
+*.sha256

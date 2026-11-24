@@ -1,0 +1,128 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  PNPM_VERSION: '11.11.0'
+  DATABASE_URL: 'postgresql://postgres:postgrespassword@localhost:5432/school_saas?schema=public'
+  APP_DATABASE_URL: 'postgresql://saas_app:app_runtime_password@localhost:5432/school_saas?schema=public'
+  MIGRATOR_DATABASE_URL: 'postgresql://saas_migrator:migrator_secret_password@localhost:5432/school_saas?schema=public'
+  REDIS_URL: 'redis://localhost:6379'
+  JWT_SECRET: 'ci_jwt_test_secret_key_antigravity_32_chars_min'
+  NODE_ENV: 'test'
+
+jobs:
+  lint-and-typecheck:
+    name: Code Quality & Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install Dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm approve-builds --all
+
+      - name: Type Check & Build
+        run: pnpm turbo build
+
+      - name: Lint Check
+        run: pnpm turbo lint
+
+  test-and-verify:
+    name: Database RLS Audit & Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: school_saas
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgrespassword
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d school_saas"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install Dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm approve-builds --all
+
+      - name: Build Packages
+        run: pnpm turbo build
+
+      - name: Push Prisma Schema to PostgreSQL
+        run: pnpm --filter @school-saas/db db:push
+
+      - name: Apply Database Dual-Roles (saas_migrator & saas_app)
+        run: PGPASSWORD=postgrespassword psql -h localhost -U postgres -d school_saas -f packages/db/scripts/setup-roles.sql
+
+      - name: Configure Row-Level Security (RLS) Policies
+        run: PGPASSWORD=postgrespassword psql -h localhost -U postgres -d school_saas -f packages/db/scripts/setup-rls.sql
+
+      - name: Mandatory CI RLS Compliance Audit
+        run: |
+          echo "Verifying all tenant tables have FORCE ROW LEVEL SECURITY enabled..."
+          UNPROTECTED=$(PGPASSWORD=postgrespassword psql -h localhost -U postgres -d school_saas -t -A -f packages/db/scripts/verify-rls.sql)
+          if [ -n "$UNPROTECTED" ]; then
+            echo "::error::CRITICAL SECURITY FAILURE: Unprotected tenant tables detected without forced RLS:"
+            echo "$UNPROTECTED"
+            exit 1
+          fi
+          echo "RLS Audit Passed: 0 unprotected tables detected."
+
+      - name: Seed Database
+        run: pnpm --filter @school-saas/db db:seed
+
+      - name: Execute Full Test Suite (RLS Isolation, API Auth, Contracts, Online-Guard)
+        run: pnpm turbo test

@@ -1,0 +1,321 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -------------------------------------------------------------
+// CONTROL PLANE (GLOBAL)
+// -------------------------------------------------------------
+
+model School {
+  id            String   @id @default(uuid()) @db.Uuid
+  code          String   @unique
+  name          String
+  status        String   @default("ACTIVE") // ACTIVE, SUSPENDED
+  plan          String   @default("STANDARD")
+  minAppVersion String   @default("1.0.0") @map("min_app_version")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  memberships       SchoolMembership[]
+  academicYears     AcademicYear[]
+  students          Student[]
+  studentGuardians  StudentGuardian[]
+  attendanceRecords AttendanceRecord[]
+  feeInvoices       FeeInvoice[]
+  auditLogs         AuditLog[]
+  examTerms         ExamTerm[]
+  subjects          Subject[]
+  examAssessments   ExamAssessment[]
+  studentMarks      StudentMark[]
+  transferCertificates TransferCertificate[]
+  feeHeads          FeeHead[]
+  feeInvoiceItems   FeeInvoiceItem[]
+
+  @@map("schools")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  phone        String?
+  passwordHash String   @map("password_hash")
+  isActive     Boolean  @default(true) @map("is_active")
+  isSaasAdmin  Boolean  @default(false) @map("is_saas_admin")
+  tokenVersion Int      @default(0) @map("token_version")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  memberships       SchoolMembership[]
+  guardianships     StudentGuardian[]
+  markedAttendances AttendanceRecord[]
+  auditLogs         AuditLog[]
+
+  @@map("users")
+}
+
+model SchoolMembership {
+  id        String   @id @default(uuid()) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      String   // SAAS_ADMIN, SCHOOL_ADMIN, ACCOUNTANT, TEACHER, PARENT
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, userId])
+  @@index([schoolId, role])
+  @@map("school_memberships")
+}
+
+// -------------------------------------------------------------
+// TENANT-SCOPED TABLES (MANDATORY FORCE ROW LEVEL SECURITY)
+// -------------------------------------------------------------
+
+model AcademicYear {
+  id        String   @id @default(uuid()) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  name      String
+  isCurrent Boolean  @default(false) @map("is_current")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school      School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  feeInvoices FeeInvoice[]
+  examTerms   ExamTerm[]
+
+  @@index([schoolId, isCurrent])
+  @@map("academic_years")
+}
+
+model Student {
+  id           String   @id @default(uuid()) @db.Uuid
+  schoolId     String   @map("school_id") @db.Uuid
+  admissionNo  String   @map("admission_no")
+  fullName     String   @map("full_name")
+  classSection String   @map("class_section")
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  school            School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  guardians         StudentGuardian[]
+  attendanceRecords AttendanceRecord[]
+  feeInvoices       FeeInvoice[]
+  studentMarks      StudentMark[]
+  transferCertificate TransferCertificate?
+
+  @@unique([schoolId, admissionNo])
+  @@index([schoolId, classSection])
+  @@map("students")
+}
+
+model StudentGuardian {
+  id             String   @id @default(uuid()) @db.Uuid
+  schoolId       String   @map("school_id") @db.Uuid
+  guardianUserId String   @map("guardian_user_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  relation       String   // FATHER, MOTHER, GUARDIAN
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  school   School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  guardian User    @relation(fields: [guardianUserId], references: [id], onDelete: Cascade)
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, guardianUserId, studentId])
+  @@index([schoolId, guardianUserId])
+  @@index([schoolId, studentId])
+  @@map("student_guardians")
+}
+
+model AttendanceRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  schoolId       String   @map("school_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  attendanceDate DateTime @map("attendance_date") @db.Date
+  status         String   // PRESENT, ABSENT, LATE, HALF_DAY, EXCUSED
+  markedBy       String   @map("marked_by") @db.Uuid
+  idempotencyKey String   @unique @map("idempotency_key")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  marker  User    @relation(fields: [markedBy], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, studentId, attendanceDate])
+  @@index([schoolId, attendanceDate])
+  @@map("attendance_records")
+}
+
+model FeeInvoice {
+  id             String   @id @default(uuid()) @db.Uuid
+  schoolId       String   @map("school_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  totalPaise     BigInt   @map("total_paise")
+  paidPaise      BigInt   @default(0) @map("paid_paise")
+  dueDate        DateTime @map("due_date") @db.Date
+  status         String   @default("PENDING") // PENDING, PARTIALLY_PAID, PAID, CANCELLED
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  items        FeeInvoiceItem[]
+
+  @@index([schoolId, studentId])
+  @@index([schoolId, status])
+  @@map("fee_invoices")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  schoolId    String   @map("school_id") @db.Uuid
+  actorUserId String   @map("actor_user_id") @db.Uuid
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  details     Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  actor  User   @relation(fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, createdAt])
+  @@index([schoolId, actorUserId])
+  @@map("audit_logs")
+}
+
+// -------------------------------------------------------------
+// INDIAN SCHOOL MODULES (PHASE 5)
+// -------------------------------------------------------------
+
+model ExamTerm {
+  id               String   @id @default(uuid()) @db.Uuid
+  schoolId         String   @map("school_id") @db.Uuid
+  academicYearId   String   @map("academic_year_id") @db.Uuid
+  name             String   // e.g. "Term 1", "Term 2", "Half Yearly", "Annual"
+  weightagePercent Float    @default(50.0) @map("weightage_percent")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  school       School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  assessments  ExamAssessment[]
+
+  @@index([schoolId, academicYearId])
+  @@map("exam_terms")
+}
+
+model Subject {
+  id        String   @id @default(uuid()) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  code      String   // e.g. "ENG101", "MATH041", "SCI086"
+  name      String   // e.g. "English Core", "Mathematics", "Science"
+  type      String   @default("SCHOLASTIC") // SCHOLASTIC, CO_SCHOLASTIC
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school      School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  assessments ExamAssessment[]
+
+  @@unique([schoolId, code])
+  @@index([schoolId, type])
+  @@map("subjects")
+}
+
+model ExamAssessment {
+  id           String   @id @default(uuid()) @db.Uuid
+  schoolId     String   @map("school_id") @db.Uuid
+  termId       String   @map("term_id") @db.Uuid
+  subjectId    String   @map("subject_id") @db.Uuid
+  name         String   // e.g. "Periodic Test 1", "Term End Written", "Practical/Viva"
+  maxMarks     Float    @map("max_marks")
+  passingMarks Float    @map("passing_marks")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  school  School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  term    ExamTerm      @relation(fields: [termId], references: [id], onDelete: Cascade)
+  subject Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  marks   StudentMark[]
+
+  @@index([schoolId, termId])
+  @@index([schoolId, subjectId])
+  @@map("exam_assessments")
+}
+
+model StudentMark {
+  id            String   @id @default(uuid()) @db.Uuid
+  schoolId      String   @map("school_id") @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  assessmentId  String   @map("assessment_id") @db.Uuid
+  marksObtained Float    @map("marks_obtained")
+  grade         String   // A1, A2, B1, B2, C1, C2, D, E1, E2
+  remarks       String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  school     School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student    Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assessment ExamAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, studentId, assessmentId])
+  @@index([schoolId, studentId])
+  @@map("student_marks")
+}
+
+model TransferCertificate {
+  id              String    @id @default(uuid()) @db.Uuid
+  schoolId        String    @map("school_id") @db.Uuid
+  studentId       String    @unique @map("student_id") @db.Uuid
+  tcNumber        String    @unique @map("tc_number") // e.g. "TC/2026/001"
+  issueDate       DateTime  @default(now()) @map("issue_date") @db.Date
+  applicationDate DateTime  @default(now()) @map("application_date") @db.Date
+  leavingReason   String    @map("leaving_reason")
+  conductRemarks  String    @default("Good") @map("conduct_remarks")
+  duesCleared     Boolean   @default(true) @map("dues_cleared")
+  lastClassPassed String    @map("last_class_passed")
+  promotedToClass String?   @map("promoted_to_class")
+  status          String    @default("ISSUED") // DRAFT, ISSUED, CANCELLED
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status])
+  @@map("transfer_certificates")
+}
+
+model FeeHead {
+  id        String   @id @default(uuid()) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  code      String   // e.g. "TUITION", "TRANSPORT", "LAB", "ANNUAL", "EXAM"
+  name      String   // e.g. "Tuition Fee", "Bus Transport Fee"
+  category  String   @default("TUITION") // TUITION, TRANSPORT, LAB, ANNUAL, EXAM
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  items  FeeInvoiceItem[]
+
+  @@unique([schoolId, code])
+  @@map("fee_heads")
+}
+
+model FeeInvoiceItem {
+  id            String   @id @default(uuid()) @db.Uuid
+  schoolId      String   @map("school_id") @db.Uuid
+  invoiceId     String   @map("invoice_id") @db.Uuid
+  feeHeadId     String   @map("fee_head_id") @db.Uuid
+  amountPaise   BigInt   @map("amount_paise")
+  discountPaise BigInt   @default(0) @map("discount_paise") // e.g. Sibling concession
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  school  School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  invoice FeeInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  feeHead FeeHead    @relation(fields: [feeHeadId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, invoiceId])
+  @@map("fee_invoice_items")
+}

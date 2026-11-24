@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "School SaaS Parent",
+    "slug": "school-saas-parent",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.schoolsaas.parent",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#020617"
+      }
+    }
+  }
+}

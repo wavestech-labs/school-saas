@@ -1,0 +1,33 @@
+{
+  "name": "@school-saas/api",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/server.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "lint": "echo lint ok",
+    "test": "tsx --test --test-concurrency=1 tests/api.test.ts tests/academic.test.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.2",
+    "@fastify/jwt": "^9.0.4",
+    "@fastify/rate-limit": "^10.2.2",
+    "@school-saas/contracts": "workspace:*",
+    "@school-saas/db": "workspace:*",
+    "bcryptjs": "^2.4.3",
+    "bullmq": "^6.7.8",
+    "dotenv": "^16.4.7",
+    "fastify": "^5.2.1",
+    "ioredis": "^6.0.0"
+  },
+  "devDependencies": {
+    "@school-saas/config": "workspace:*",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/ioredis": "^5.0.0",
+    "@types/node": "^22.13.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

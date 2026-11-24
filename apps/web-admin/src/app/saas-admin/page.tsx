@@ -1,0 +1,291 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { fetchWithAuth, setAuthToken } from '@/lib/api';
+
+interface School {
+  id: string;
+  code: string;
+  name: string;
+  plan: string;
+  status: 'ACTIVE' | 'SUSPENDED';
+  minAppVersion: string;
+  _count?: {
+    students: number;
+    memberships: number;
+  };
+}
+
+export default function SaasAdminDashboard() {
+  const router = useRouter();
+  const [schools, setSchools] = useState<School[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // New school form state
+  const [newCode, setNewCode] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newPlan, setNewPlan] = useState('STANDARD');
+  const [creating, setCreating] = useState(false);
+
+  const loadSchools = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await fetchWithAuth<{ schools: School[] }>('/v1/admin/schools');
+      setSchools(data.schools);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to load schools';
+      setError(msg);
+      if (msg.includes('401') || msg.includes('UNAUTHORIZED') || msg.includes('TOKEN_REVOKED')) {
+        router.push('/login');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSchools();
+  }, []);
+
+  const handleToggleStatus = async (school: School) => {
+    const nextStatus = school.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+    try {
+      await fetchWithAuth(`/v1/admin/schools/${school.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      setSchools((prev) =>
+        prev.map((s) => (s.id === school.id ? { ...s, status: nextStatus } : s))
+      );
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Status update failed');
+    }
+  };
+
+  const handleCreateSchool = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreating(true);
+    try {
+      await fetchWithAuth('/v1/admin/schools', {
+        method: 'POST',
+        body: JSON.stringify({ code: newCode, name: newName, plan: newPlan }),
+      });
+      setNewCode('');
+      setNewName('');
+      loadSchools();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'School creation failed');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetchWithAuth('/v1/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    } finally {
+      setAuthToken(null);
+      router.push('/login');
+    }
+  };
+
+  const activeCount = schools.filter((s) => s.status === 'ACTIVE').length;
+  const suspendedCount = schools.filter((s) => s.status === 'SUSPENDED').length;
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-10">
+      <div className="max-w-7xl mx-auto space-y-8">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-6">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-900/60 text-blue-400 border border-blue-700/50">
+                Control Plane
+              </span>
+              <h1 className="text-2xl font-bold text-white">Central SaaS Admin Dashboard</h1>
+            </div>
+            <p className="text-sm text-slate-400 mt-1">
+              Multi-School Tenant Provisioning, Subscription Gates & Global Enforcement
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={loadSchools}
+              className="rounded-lg bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm font-medium border border-slate-700 transition"
+            >
+              Refresh
+            </button>
+            <button
+              onClick={handleLogout}
+              className="rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-800/80 text-red-200 px-4 py-2 text-sm font-medium transition"
+            >
+              Sign Out (Kill All Sessions)
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="rounded-lg bg-red-950/70 border border-red-800 p-4 text-sm text-red-300">
+            {error}
+          </div>
+        )}
+
+        {/* Stats Row */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="rounded-xl bg-slate-900 border border-slate-800 p-5">
+            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              Total Managed Schools
+            </div>
+            <div className="text-3xl font-extrabold text-white mt-2">{schools.length}</div>
+          </div>
+          <div className="rounded-xl bg-slate-900 border border-slate-800 p-5">
+            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              Active Subscriptions
+            </div>
+            <div className="text-3xl font-extrabold text-emerald-400 mt-2">{activeCount}</div>
+          </div>
+          <div className="rounded-xl bg-slate-900 border border-slate-800 p-5">
+            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              Suspended (Locked Out)
+            </div>
+            <div className="text-3xl font-extrabold text-rose-400 mt-2">{suspendedCount}</div>
+          </div>
+        </div>
+
+        {/* School Register Form */}
+        <div className="rounded-xl bg-slate-900 border border-slate-800 p-6">
+          <h2 className="text-lg font-bold text-white mb-4">Onboard New School Tenant</h2>
+          <form onSubmit={handleCreateSchool} className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">School Code (Unique)</label>
+              <input
+                type="text"
+                required
+                value={newCode}
+                onChange={(e) => setNewCode(e.target.value)}
+                placeholder="e.g. school-c"
+                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">School Full Name</label>
+              <input
+                type="text"
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="e.g. Greenwood International"
+                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Subscription Plan</label>
+              <select
+                value={newPlan}
+                onChange={(e) => setNewPlan(e.target.value)}
+                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+              >
+                <option value="STANDARD">STANDARD (Base)</option>
+                <option value="PREMIUM">PREMIUM (CBSE/ICSE)</option>
+                <option value="ENTERPRISE">ENTERPRISE (Multi-branch)</option>
+              </select>
+            </div>
+            <div className="flex items-end">
+              <button
+                type="submit"
+                disabled={creating}
+                className="w-full rounded-lg bg-blue-600 hover:bg-blue-500 py-2 px-4 text-sm font-semibold text-white transition disabled:opacity-50"
+              >
+                {creating ? 'Provisioning...' : '+ Onboard School'}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Schools Table */}
+        <div className="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-800">
+            <h2 className="text-lg font-bold text-white">Registered School Tenants</h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-800 text-xs font-semibold text-slate-400 uppercase bg-slate-950/50">
+                  <th className="py-3 px-6">Code</th>
+                  <th className="py-3 px-6">Name</th>
+                  <th className="py-3 px-6">Plan</th>
+                  <th className="py-3 px-6">Min App Version</th>
+                  <th className="py-3 px-6">Status</th>
+                  <th className="py-3 px-6 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-sm">
+                {loading ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      Loading school tenants...
+                    </td>
+                  </tr>
+                ) : schools.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      No schools registered yet.
+                    </td>
+                  </tr>
+                ) : (
+                  schools.map((school) => {
+                    const isActive = school.status === 'ACTIVE';
+                    return (
+                      <tr key={school.id} className="hover:bg-slate-800/40 transition">
+                        <td className="py-4 px-6 font-mono text-xs text-blue-400 font-semibold">
+                          {school.code}
+                        </td>
+                        <td className="py-4 px-6 font-medium text-white">{school.name}</td>
+                        <td className="py-4 px-6 text-xs text-slate-300">
+                          <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700">
+                            {school.plan}
+                          </span>
+                        </td>
+                        <td className="py-4 px-6 font-mono text-xs text-slate-400">
+                          {school.minAppVersion}
+                        </td>
+                        <td className="py-4 px-6">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                              isActive
+                                ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/70'
+                                : 'bg-rose-950/80 text-rose-400 border border-rose-800/70'
+                            }`}
+                          >
+                            {school.status}
+                          </span>
+                        </td>
+                        <td className="py-4 px-6 text-right">
+                          <button
+                            onClick={() => handleToggleStatus(school)}
+                            className={`rounded px-3 py-1 text-xs font-semibold transition border ${
+                              isActive
+                                ? 'bg-rose-950/60 hover:bg-rose-900 border-rose-800 text-rose-300'
+                                : 'bg-emerald-950/60 hover:bg-emerald-900 border-emerald-800 text-emerald-300'
+                            }`}
+                          >
+                            {isActive ? 'Suspend School' : 'Activate School'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
