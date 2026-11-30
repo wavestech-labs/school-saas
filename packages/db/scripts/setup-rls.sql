@@ -1,6 +1,6 @@
 -- -------------------------------------------------------------
 -- Row Level Security (RLS) Configuration
--- Mandatory FAIL-CLOSED Isolation for Tenant-Scoped Tables
+-- Mandatory FAIL-CLOSED Isolation for ALL 18 Tenant-Scoped Tables
 -- -------------------------------------------------------------
 
 DO $$
@@ -8,8 +8,15 @@ DECLARE
   tbl text;
   tenant_tables text[] := ARRAY[
     'academic_years',
+    'school_campuses',
+    'school_classes',
+    'class_sections',
+    'class_subjects',
     'students',
+    'guardians',
     'student_guardians',
+    'student_enrollments',
+    'student_promotions',
     'attendance_records',
     'fee_invoices',
     'audit_logs',
@@ -19,7 +26,11 @@ DECLARE
     'student_marks',
     'transfer_certificates',
     'fee_heads',
-    'fee_invoice_items'
+    'fee_invoice_items',
+    'fee_structures',
+    'fee_payments',
+    'user_roles',
+    'notifications'
   ];
 BEGIN
   FOREACH tbl IN ARRAY tenant_tables LOOP
@@ -39,5 +50,14 @@ BEGIN
       tbl
     );
   END LOOP;
+END
+$$;
+
+-- Enforce append-only immutability on audit_logs for runtime app role
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'saas_app') THEN
+    REVOKE UPDATE, DELETE ON audit_logs FROM saas_app;
+  END IF;
 END
 $$;

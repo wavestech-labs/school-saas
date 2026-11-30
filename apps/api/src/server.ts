@@ -10,6 +10,7 @@ import { attendanceRoutes } from './routes/attendance.js';
 import { parentRoutes } from './routes/parent.js';
 import { academicRoutes } from './routes/academics.js';
 import { schoolRoutes } from './routes/school.js';
+import { profileRoutes } from './routes/profile.js';
 import { closeNotificationServices } from './services/notifications.js';
 
 dotenv.config();
@@ -55,6 +56,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(parentRoutes, { prefix: '/v1/parent' });
   await app.register(academicRoutes, { prefix: '/v1/academics' });
   await app.register(schoolRoutes, { prefix: '/v1/school' });
+  await app.register(profileRoutes, { prefix: '/v1/profile' });
 
   app.addHook('onClose', async () => {
     await closeNotificationServices();

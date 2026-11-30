@@ -13,6 +13,11 @@ export async function sessionRoutes(fastify: FastifyInstance) {
     let schoolData = null;
 
     if (schoolId) {
+      const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuidRe.test(schoolId)) {
+        return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'Invalid School ID format' });
+      }
+
       const school = await prisma.school.findUnique({
         where: { id: schoolId },
         select: { id: true, code: true, name: true, status: true, minAppVersion: true },
@@ -29,8 +34,8 @@ export async function sessionRoutes(fastify: FastifyInstance) {
         });
       }
 
-      let userRole: SchoolRole | undefined = userPayload.role;
-      if (!userRole && !userPayload.isSaasAdmin) {
+      let userRole: SchoolRole | undefined = userPayload.isSaasAdmin ? SchoolRole.SAAS_ADMIN : undefined;
+      if (!userPayload.isSaasAdmin) {
         const membership = await prisma.schoolMembership.findUnique({
           where: { schoolId_userId: { schoolId: school.id, userId: userPayload.userId } },
         });
@@ -50,6 +55,21 @@ export async function sessionRoutes(fastify: FastifyInstance) {
       };
     }
 
+    const memberships = await prisma.schoolMembership.findMany({
+      where: { userId: userPayload.userId, isActive: true },
+      include: {
+        school: {
+          select: { id: true, name: true, code: true, status: true },
+        },
+      },
+    });
+
+    const membershipsData = memberships.map((m) => ({
+      schoolId: m.schoolId,
+      schoolName: m.school.name,
+      role: m.role,
+    }));
+
     return reply.send({
       valid: true,
       userId: userPayload.userId,
@@ -58,6 +78,12 @@ export async function sessionRoutes(fastify: FastifyInstance) {
       isSaasAdmin: userPayload.isSaasAdmin,
       tokenVersion: userPayload.tokenVersion,
       school: schoolData,
+      user: {
+        id: userPayload.userId,
+        email: userPayload.email,
+        isSaasAdmin: userPayload.isSaasAdmin,
+      },
+      memberships: membershipsData,
     });
   });
 }

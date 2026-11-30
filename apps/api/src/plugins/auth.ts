@@ -16,6 +16,13 @@ export async function authenticateToken(request: FastifyRequest, reply: FastifyR
     const token = authHeader.substring(7);
     const decoded = request.server.jwt.verify<UserTokenPayload>(token);
 
+    if (decoded.tokenType === 'refresh') {
+      return reply.status(401).send({
+        error: 'INVALID_TOKEN_TYPE',
+        message: 'Refresh token cannot be used to access API resources',
+      });
+    }
+
     // Live kill-switch check against database
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
@@ -61,6 +68,11 @@ export async function requireActiveSchool(request: FastifyRequest, reply: Fastif
 
   if (!schoolId) {
     return reply.status(400).send({ error: 'MISSING_SCHOOL_ID', message: 'School ID must be specified' });
+  }
+
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRe.test(schoolId)) {
+    return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'Invalid School ID format' });
   }
 
   const school = await prisma.school.findUnique({

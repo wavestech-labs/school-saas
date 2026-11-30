@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { fetchWithAuth, setAuthToken } from '@/lib/api';
+import { fetchWithAuth, setAuthToken, setActiveSchoolId, setActiveRole } from '@/lib/api';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 interface School {
   id: string;
@@ -27,7 +28,15 @@ export default function SaasAdminDashboard() {
   const [newCode, setNewCode] = useState('');
   const [newName, setNewName] = useState('');
   const [newPlan, setNewPlan] = useState('STANDARD');
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('');
   const [creating, setCreating] = useState(false);
+  const [provisioningSuccess, setProvisioningSuccess] = useState<{
+    schoolName: string;
+    schoolCode: string;
+    ownerEmail: string;
+    initialPassword: string;
+  } | null>(null);
 
   const loadSchools = async () => {
     try {
@@ -50,6 +59,12 @@ export default function SaasAdminDashboard() {
     loadSchools();
   }, []);
 
+  const handleEnterSchool = (school: School) => {
+    setActiveSchoolId(school.id);
+    setActiveRole('SCHOOL_ADMIN');
+    router.push('/admin/dashboard');
+  };
+
   const handleToggleStatus = async (school: School) => {
     const nextStatus = school.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
     try {
@@ -69,12 +84,30 @@ export default function SaasAdminDashboard() {
     e.preventDefault();
     setCreating(true);
     try {
-      await fetchWithAuth('/v1/admin/schools', {
+      const res = await fetchWithAuth<{
+        school: { id: string; name: string; code: string };
+        owner: { email: string; initialPassword: string };
+        message: string;
+      }>('/v1/admin/schools', {
         method: 'POST',
-        body: JSON.stringify({ code: newCode, name: newName, plan: newPlan }),
+        body: JSON.stringify({
+          code: newCode,
+          name: newName,
+          plan: newPlan,
+          ownerEmail: ownerEmail.trim() || undefined,
+          ownerPassword: ownerPassword.trim() || undefined,
+        }),
+      });
+      setProvisioningSuccess({
+        schoolName: res.school.name,
+        schoolCode: res.school.code,
+        ownerEmail: res.owner.email,
+        initialPassword: res.owner.initialPassword,
       });
       setNewCode('');
       setNewName('');
+      setOwnerEmail('');
+      setOwnerPassword('');
       loadSchools();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'School creation failed');
@@ -98,31 +131,32 @@ export default function SaasAdminDashboard() {
   const suspendedCount = schools.filter((s) => s.status === 'SUSPENDED').length;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-10">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 p-6 md:p-10 transition-colors">
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
           <div>
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-900/60 text-blue-400 border border-blue-700/50">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-900/60 text-blue-700 dark:text-blue-400 border border-blue-700/50">
                 Control Plane
               </span>
-              <h1 className="text-2xl font-bold text-white">Central SaaS Admin Dashboard</h1>
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Central SaaS Admin Dashboard</h1>
             </div>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
               Multi-School Tenant Provisioning, Subscription Gates & Global Enforcement
             </p>
           </div>
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <button
               onClick={loadSchools}
-              className="rounded-lg bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm font-medium border border-slate-700 transition"
+              className="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 px-4 py-2 text-sm font-medium border transition"
             >
               Refresh
             </button>
             <button
               onClick={handleLogout}
-              className="rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-800/80 text-red-200 px-4 py-2 text-sm font-medium transition"
+              className="rounded-lg bg-red-100 dark:bg-red-950/80 hover:bg-red-200 dark:hover:bg-red-900 border border-red-300 dark:border-red-800/80 text-red-700 dark:text-red-200 px-4 py-2 text-sm font-medium transition"
             >
               Sign Out (Kill All Sessions)
             </button>
@@ -130,92 +164,170 @@ export default function SaasAdminDashboard() {
         </div>
 
         {error && (
-          <div className="rounded-lg bg-red-950/70 border border-red-800 p-4 text-sm text-red-300">
+          <div className="rounded-lg bg-red-50 dark:bg-red-950/70 border border-red-800 p-4 text-sm text-red-800 dark:text-red-300">
             {error}
           </div>
         )}
 
         {/* Stats Row */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-xl bg-slate-900 border border-slate-800 p-5">
-            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               Total Managed Schools
             </div>
-            <div className="text-3xl font-extrabold text-white mt-2">{schools.length}</div>
+            <div className="text-3xl font-extrabold text-slate-900 dark:text-white mt-2">{schools.length}</div>
           </div>
-          <div className="rounded-xl bg-slate-900 border border-slate-800 p-5">
-            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               Active Subscriptions
             </div>
-            <div className="text-3xl font-extrabold text-emerald-400 mt-2">{activeCount}</div>
+            <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">{activeCount}</div>
           </div>
-          <div className="rounded-xl bg-slate-900 border border-slate-800 p-5">
-            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               Suspended (Locked Out)
             </div>
-            <div className="text-3xl font-extrabold text-rose-400 mt-2">{suspendedCount}</div>
+            <div className="text-3xl font-extrabold text-rose-600 dark:text-rose-400 mt-2">{suspendedCount}</div>
           </div>
         </div>
 
-        {/* School Register Form */}
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-6">
-          <h2 className="text-lg font-bold text-white mb-4">Onboard New School Tenant</h2>
-          <form onSubmit={handleCreateSchool} className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">School Code (Unique)</label>
-              <input
-                type="text"
-                required
-                value={newCode}
-                onChange={(e) => setNewCode(e.target.value)}
-                placeholder="e.g. school-c"
-                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">School Full Name</label>
-              <input
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. Greenwood International"
-                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">Subscription Plan</label>
-              <select
-                value={newPlan}
-                onChange={(e) => setNewPlan(e.target.value)}
-                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-              >
-                <option value="STANDARD">STANDARD (Base)</option>
-                <option value="PREMIUM">PREMIUM (CBSE/ICSE)</option>
-                <option value="ENTERPRISE">ENTERPRISE (Multi-branch)</option>
-              </select>
-            </div>
-            <div className="flex items-end">
+        {/* Provisioning Success Notification Card */}
+        {provisioningSuccess && (
+          <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-600 p-6 space-y-3 font-mono">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-900/60 px-2.5 py-1 border border-emerald-700">
+                TENANT & OWNER PROVISIONED SUCCESSFULLY
+              </span>
               <button
-                type="submit"
-                disabled={creating}
-                className="w-full rounded-lg bg-blue-600 hover:bg-blue-500 py-2 px-4 text-sm font-semibold text-white transition disabled:opacity-50"
+                onClick={() => setProvisioningSuccess(null)}
+                className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-white"
               >
-                {creating ? 'Provisioning...' : '+ Onboard School'}
+                ✕ Close
               </button>
+            </div>
+            <p className="text-sm text-emerald-900 dark:text-emerald-200">
+              School <strong>{provisioningSuccess.schoolName}</strong> ({provisioningSuccess.schoolCode}) has been
+              registered and initialized with an active academic year and standard fee heads.
+            </p>
+            <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 rounded-lg space-y-2 text-xs">
+              <div className="text-slate-500 dark:text-slate-400 uppercase font-bold text-[11px] border-b border-slate-200 dark:border-slate-800 pb-1">
+                School Owner Initial Credentials (Share Securely):
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 dark:text-slate-400">Owner Login Identity:</span>
+                <span className="text-slate-900 dark:text-white font-bold">{provisioningSuccess.ownerEmail}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 dark:text-slate-400">Initial Password:</span>
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold bg-white dark:bg-slate-900 px-2 py-0.5 border border-slate-300 dark:border-slate-700">
+                  {provisioningSuccess.initialPassword}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* School Register Form */}
+        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Onboard New School Tenant & Provision Owner</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            Coordinated atomic provisioning: creates tenant, owner user account, academic session, and master fee heads in a single transaction.
+          </p>
+          <form onSubmit={handleCreateSchool} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">School Full Official Name</label>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => {
+                    const name = e.target.value;
+                    setNewName(name);
+                    if (name.trim()) {
+                      const slug = name.trim().toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+                      setNewCode(slug);
+                    } else {
+                      setNewCode('');
+                    }
+                  }}
+                  placeholder="e.g. Greenwood International Academy"
+                  className="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">School Code (System Unique Tenant ID)</label>
+                <div className="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-mono text-cyan-700 dark:text-cyan-400 font-bold flex items-center justify-between select-all">
+                  <span>{newCode || 'TENANT_AUTO_SLUG'}</span>
+                  <span className="text-[9px] bg-cyan-50 dark:bg-cyan-950 border border-cyan-800 text-cyan-800 dark:text-cyan-300 px-1.5 py-0.5">
+                    AUTO // VIEW ONLY
+                  </span>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Subscription Plan</label>
+                <select
+                  value={newPlan}
+                  onChange={(e) => setNewPlan(e.target.value)}
+                  className="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 font-mono"
+                >
+                  <option value="STANDARD">STANDARD (Base SchoolOS)</option>
+                  <option value="PREMIUM">PREMIUM (CBSE/ICSE Compliance)</option>
+                  <option value="ENTERPRISE">ENTERPRISE (Multi-Branch)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-slate-200 dark:border-slate-800 pt-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  School Owner / Principal Email
+                </label>
+                <input
+                  type="email"
+                  value={ownerEmail}
+                  onChange={(e) => setOwnerEmail(e.target.value)}
+                  placeholder={newCode ? `admin@${newCode}.edu` : 'owner@school.edu'}
+                  className="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 font-mono"
+                />
+                <p className="text-[10px] text-slate-500 mt-1">If blank, defaults to admin@{newCode || 'school'}.edu</p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Initial Temporary Password (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={ownerPassword}
+                  onChange={(e) => setOwnerPassword(e.target.value)}
+                  placeholder="Leave empty for auto-generated secure password"
+                  className="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 font-mono"
+                />
+              </div>
+
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="w-full rounded-lg bg-blue-600 hover:bg-blue-500 py-2.5 px-4 text-sm font-semibold text-slate-900 dark:text-white transition disabled:opacity-50"
+                >
+                  {creating ? 'Provisioning Tenant & Owner...' : '+ Onboard School & Provision Owner'}
+                </button>
+              </div>
             </div>
           </form>
         </div>
 
         {/* Schools Table */}
-        <div className="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-800">
-            <h2 className="text-lg font-bold text-white">Registered School Tenants</h2>
+        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+          <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">Registered School Tenants</h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-800 text-xs font-semibold text-slate-400 uppercase bg-slate-950/50">
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase bg-slate-50 dark:bg-slate-950/50">
                   <th className="py-3 px-6">Code</th>
                   <th className="py-3 px-6">Name</th>
                   <th className="py-3 px-6">Plan</th>
@@ -224,16 +336,16 @@ export default function SaasAdminDashboard() {
                   <th className="py-3 px-6 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 text-sm">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                    <td colSpan={6} className="py-8 text-center text-slate-500 dark:text-slate-400">
                       Loading school tenants...
                     </td>
                   </tr>
                 ) : schools.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                    <td colSpan={6} className="py-8 text-center text-slate-500 dark:text-slate-400">
                       No schools registered yet.
                     </td>
                   </tr>
@@ -242,40 +354,48 @@ export default function SaasAdminDashboard() {
                     const isActive = school.status === 'ACTIVE';
                     return (
                       <tr key={school.id} className="hover:bg-slate-800/40 transition">
-                        <td className="py-4 px-6 font-mono text-xs text-blue-400 font-semibold">
+                        <td className="py-4 px-6 font-mono text-xs text-blue-700 dark:text-blue-400 font-semibold">
                           {school.code}
                         </td>
-                        <td className="py-4 px-6 font-medium text-white">{school.name}</td>
-                        <td className="py-4 px-6 text-xs text-slate-300">
-                          <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700">
+                        <td className="py-4 px-6 font-medium text-slate-900 dark:text-white">{school.name}</td>
+                        <td className="py-4 px-6 text-xs text-slate-700 dark:text-slate-300">
+                          <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-300 dark:border-slate-700">
                             {school.plan}
                           </span>
                         </td>
-                        <td className="py-4 px-6 font-mono text-xs text-slate-400">
+                        <td className="py-4 px-6 font-mono text-xs text-slate-500 dark:text-slate-400">
                           {school.minAppVersion}
                         </td>
                         <td className="py-4 px-6">
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                               isActive
-                                ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/70'
-                                : 'bg-rose-950/80 text-rose-400 border border-rose-800/70'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border border-emerald-800/70'
+                                : 'bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 border border-rose-800/70'
                             }`}
                           >
                             {school.status}
                           </span>
                         </td>
                         <td className="py-4 px-6 text-right">
-                          <button
-                            onClick={() => handleToggleStatus(school)}
-                            className={`rounded px-3 py-1 text-xs font-semibold transition border ${
-                              isActive
-                                ? 'bg-rose-950/60 hover:bg-rose-900 border-rose-800 text-rose-300'
-                                : 'bg-emerald-950/60 hover:bg-emerald-900 border-emerald-800 text-emerald-300'
-                            }`}
-                          >
-                            {isActive ? 'Suspend School' : 'Activate School'}
-                          </button>
+                          <div className="flex justify-end items-center gap-2">
+                            <button
+                              onClick={() => handleEnterSchool(school)}
+                              className="rounded bg-blue-600 hover:bg-blue-500 border border-blue-400 text-white px-3 py-1 text-xs font-semibold font-mono transition shadow"
+                            >
+                              Manage School ERP →
+                            </button>
+                            <button
+                              onClick={() => handleToggleStatus(school)}
+                              className={`rounded px-3 py-1 text-xs font-semibold transition border ${
+                                isActive
+                                  ? 'bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-900 border-rose-800 text-rose-800 dark:text-rose-300'
+                                  : 'bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-900 border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                              }`}
+                            >
+                              {isActive ? 'Suspend' : 'Activate'}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

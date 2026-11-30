@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchWithAuth, clearClientSession, getActiveRole, setActiveSchoolId } from '@/lib/api';
-import { SquareHeader, UserSession } from '@/components/ui/SquareHeader';
-import { SquareSidebar } from '@/components/ui/SquareSidebar';
+import { SquareLayout } from '@/components/ui/SquareLayout';
+import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareCard, SquareButton, SquareBadge } from '@/components/ui/SquarePrimitives';
 
 interface ChildItem {
@@ -21,6 +21,14 @@ export default function ParentChildrenPortalPage() {
   const [session, setSession] = useState<UserSession | null>(null);
   const [children, setChildren] = useState<ChildItem[]>([]);
   const [selectedChildId, setSelectedChildId] = useState<string>('');
+  const [attendanceSummary, setAttendanceSummary] = useState<{
+    total: number;
+    present: number;
+    absent: number;
+    late: number;
+    halfDay: number;
+  } | null>(null);
+  const [attendanceRecords, setAttendanceRecords] = useState<Array<{ id: string; date: string; status: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,57 +74,50 @@ export default function ParentChildrenPortalPage() {
     init();
   }, [router]);
 
+  useEffect(() => {
+    if (!selectedChildId) return;
+    fetchWithAuth<{
+      summary: { total: number; present: number; absent: number; late: number; halfDay: number };
+      records: Array<{ id: string; date: string; status: string }>;
+    }>(`/v1/parent/children/${selectedChildId}/attendance`)
+      .then((res) => {
+        setAttendanceSummary(res.summary);
+        setAttendanceRecords(res.records || []);
+      })
+      .catch(() => {
+        setAttendanceSummary(null);
+        setAttendanceRecords([]);
+      });
+  }, [selectedChildId]);
+
   const selectedChild = children.find((c) => c.id === selectedChildId);
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col font-mono text-slate-100">
-      <SquareHeader
-        session={session}
-        onLogout={() => {
-          clearClientSession();
-          router.push('/login');
-        }}
-        onSwitchSchool={(schoolId) => {
-          setActiveSchoolId(schoolId);
-          window.location.reload();
-        }}
-      />
-
-      <div className="flex-1 flex overflow-hidden">
-        <SquareSidebar currentRole={session?.role} isSaasAdmin={session?.isSaasAdmin} />
-
-        <main className="flex-1 p-6 overflow-y-auto space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+    <SquareLayout
+      session={session}
+      onLogout={() => {
+        clearClientSession();
+        router.push('/login');
+      }}
+      onSwitchSchool={(schoolId) => {
+        setActiveSchoolId(schoolId);
+        window.location.reload();
+      }}
+    >
+      <div className="space-y-6">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
             <div>
-              <h1 className="text-base font-bold uppercase tracking-wider text-white">
+              <h1 className="text-base font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                 Parent & Guardian Portal
               </h1>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 Multi-Child Overview // Authorized Family Accounts
               </p>
             </div>
-            {selectedChild && (
-              <div className="flex gap-2">
-                <SquareButton
-                  variant="primary"
-                  size="sm"
-                  onClick={() => router.push(`/portal/report-card?studentId=${selectedChild.id}`)}
-                >
-                  View CBSE Report Card
-                </SquareButton>
-                <SquareButton
-                  variant="outline"
-                  size="sm"
-                  onClick={() => router.push(`/portal/fees?studentId=${selectedChild.id}`)}
-                >
-                  Fee Invoices & Dues
-                </SquareButton>
-              </div>
-            )}
           </div>
 
           {error && (
-            <div className="bg-red-950/80 border border-red-600 p-3 text-xs text-red-200">
+            <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-3 text-xs text-red-800 dark:text-red-200">
               [ACCESS BARRIER]: {error}
             </div>
           )}
@@ -126,7 +127,7 @@ export default function ParentChildrenPortalPage() {
               [ QUERYING AUTHORIZED GUARDIAN-STUDENT RELATIONSHIPS... ]
             </div>
           ) : children.length === 0 ? (
-            <div className="p-8 text-center text-slate-500 font-mono bg-slate-900 border border-slate-800">
+            <div className="p-8 text-center text-slate-500 font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
               No students linked to your guardian account. Please contact the school administrator.
             </div>
           ) : (
@@ -141,16 +142,16 @@ export default function ParentChildrenPortalPage() {
                       onClick={() => setSelectedChildId(child.id)}
                       className={`cursor-pointer border p-3 min-w-[200px] transition-colors ${
                         isSelected
-                          ? 'border-blue-500 bg-blue-950/40 text-white'
-                          : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700'
+                          ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-700'
                       }`}
                     >
                       <div className="flex justify-between items-center text-[10px] mb-1">
-                        <span className="font-bold text-blue-400">{child.admissionNo}</span>
+                        <span className="font-bold text-blue-700 dark:text-blue-400">{child.admissionNo}</span>
                         <SquareBadge status={child.relation} variant="info" />
                       </div>
-                      <div className="text-xs font-bold truncate text-white">{child.fullName}</div>
-                      <div className="text-[11px] text-slate-400 mt-1">Class: {child.classSection}</div>
+                      <div className="text-xs font-bold truncate text-slate-900 dark:text-white">{child.fullName}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Class: {child.classSection}</div>
                     </div>
                   );
                 })}
@@ -161,20 +162,20 @@ export default function ParentChildrenPortalPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <SquareCard title="Student Profile">
                     <div className="space-y-2 text-xs pt-2">
-                      <div className="flex justify-between border-b border-slate-800 pb-1">
-                        <span className="text-slate-400">FULL NAME:</span>
-                        <strong className="text-white">{selectedChild.fullName}</strong>
+                      <div className="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-1">
+                        <span className="text-slate-500 dark:text-slate-400">FULL NAME:</span>
+                        <strong className="text-slate-900 dark:text-white">{selectedChild.fullName}</strong>
                       </div>
-                      <div className="flex justify-between border-b border-slate-800 pb-1">
-                        <span className="text-slate-400">ADMISSION NO:</span>
-                        <strong className="text-blue-400">{selectedChild.admissionNo}</strong>
+                      <div className="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-1">
+                        <span className="text-slate-500 dark:text-slate-400">ADMISSION NO:</span>
+                        <strong className="text-blue-700 dark:text-blue-400">{selectedChild.admissionNo}</strong>
                       </div>
-                      <div className="flex justify-between border-b border-slate-800 pb-1">
-                        <span className="text-slate-400">CLASS & SECTION:</span>
-                        <span className="text-white font-bold">{selectedChild.classSection}</span>
+                      <div className="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-1">
+                        <span className="text-slate-500 dark:text-slate-400">CLASS & SECTION:</span>
+                        <span className="text-slate-900 dark:text-white font-bold">{selectedChild.classSection}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-slate-400">STATUS:</span>
+                        <span className="text-slate-500 dark:text-slate-400">STATUS:</span>
                         <SquareBadge status={selectedChild.status} variant="active" />
                       </div>
                     </div>
@@ -182,7 +183,7 @@ export default function ParentChildrenPortalPage() {
 
                   <SquareCard title="Academic Progress & Marksheet">
                     <div className="space-y-3 pt-2 text-xs">
-                      <p className="text-slate-400 text-[11px]">
+                      <p className="text-slate-500 dark:text-slate-400 text-[11px]">
                         CBSE Continuous Comprehensive Evaluation (CCE) formatted report cards with weighted term scores.
                       </p>
                       <SquareButton
@@ -198,8 +199,8 @@ export default function ParentChildrenPortalPage() {
 
                   <SquareCard title="Fee Ledger & Invoices">
                     <div className="space-y-3 pt-2 text-xs">
-                      <p className="text-slate-400 text-[11px]">
-                        View head-wise fee deductions, automated sibling concessions, and downloaded cashier payment receipts.
+                      <p className="text-slate-500 dark:text-slate-400 text-[11px]">
+                        View head-wise fee deductions, automated sibling concessions, and payment receipts.
                       </p>
                       <SquareButton
                         variant="outline"
@@ -211,12 +212,52 @@ export default function ParentChildrenPortalPage() {
                       </SquareButton>
                     </div>
                   </SquareCard>
+
+                  <div className="md:col-span-3">
+                    <SquareCard title="Recent Attendance Log (Last 30 Recorded Days)">
+                      {!attendanceSummary || attendanceSummary.total === 0 ? (
+                        <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
+                          No attendance records marked yet for {selectedChild.fullName}.
+                        </p>
+                      ) : (
+                        <div className="space-y-3 pt-1">
+                          <div className="flex flex-wrap gap-3 text-xs font-mono">
+                            <span className="px-2.5 py-1 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold">
+                              Present: {attendanceSummary.present}
+                            </span>
+                            <span className="px-2.5 py-1 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold">
+                              Absent: {attendanceSummary.absent}
+                            </span>
+                            <span className="px-2.5 py-1 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold">
+                              Late: {attendanceSummary.late}
+                            </span>
+                            <span className="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold">
+                              Half-Day: {attendanceSummary.halfDay}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {attendanceRecords.slice(0, 14).map((r) => (
+                              <div
+                                key={r.id}
+                                className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-800 text-[11px] font-mono flex items-center gap-2"
+                              >
+                                <span className="text-slate-600 dark:text-slate-300">{r.date}</span>
+                                <SquareBadge
+                                  status={r.status}
+                                  variant={r.status === 'PRESENT' ? 'active' : r.status === 'ABSENT' ? 'danger' : 'warning'}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </SquareCard>
+                  </div>
                 </div>
               )}
             </>
           )}
-        </main>
-      </div>
-    </div>
-  );
-}
+        </div>
+      </SquareLayout>
+    );
+  }

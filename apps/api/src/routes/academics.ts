@@ -26,6 +26,7 @@ export async function academicRoutes(fastify: FastifyInstance) {
         authenticateToken,
         requireActiveSchool,
         requireSchoolRole([
+          SchoolRole.SCHOOL_OWNER,
           SchoolRole.SCHOOL_ADMIN,
           SchoolRole.TEACHER,
           SchoolRole.CLASS_TEACHER,
@@ -50,11 +51,186 @@ export async function academicRoutes(fastify: FastifyInstance) {
           id: a.id,
           name: a.name,
           maxMarks: a.maxMarks,
+          passingMarks: a.passingMarks,
           termName: a.term.name,
           subjectName: a.subject.name,
           subjectCode: a.subject.code,
         })),
       });
+    }
+  );
+
+  // 0.1 List / Create Exam Terms
+  fastify.get(
+    '/terms',
+    {
+      preHandler: [
+        authenticateToken,
+        requireActiveSchool,
+        requireSchoolRole([
+          SchoolRole.SCHOOL_OWNER,
+          SchoolRole.SCHOOL_ADMIN,
+          SchoolRole.PRINCIPAL,
+          SchoolRole.TEACHER,
+          SchoolRole.EXAM_CONTROLLER,
+        ]),
+      ],
+    },
+    async (request, reply) => {
+      const schoolId = request.schoolContext!.id;
+      const terms = await prisma.examTerm.findMany({
+        where: { schoolId },
+        include: { academicYear: true },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      return reply.send({
+        terms: terms.map((t) => ({
+          id: t.id,
+          name: t.name,
+          weightagePercent: t.weightagePercent,
+          academicYearName: t.academicYear.name,
+        })),
+      });
+    }
+  );
+
+  fastify.post(
+    '/terms',
+    {
+      preHandler: [
+        authenticateToken,
+        requireActiveSchool,
+        requireSchoolRole([
+          SchoolRole.SCHOOL_OWNER,
+          SchoolRole.SCHOOL_ADMIN,
+          SchoolRole.PRINCIPAL,
+          SchoolRole.ACADEMIC_COORDINATOR,
+          SchoolRole.EXAM_CONTROLLER,
+        ]),
+      ],
+    },
+    async (request, reply) => {
+      const schoolId = request.schoolContext!.id;
+      const body = request.body as { name: string; weightagePercent?: number; academicYearId?: string };
+
+      if (!body.name || !body.name.trim()) {
+        return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'Term name is required' });
+      }
+
+      let academicYearId = body.academicYearId;
+      if (!academicYearId) {
+        const activeYear = await prisma.academicYear.findFirst({
+          where: { schoolId, isCurrent: true },
+        });
+        if (!activeYear) {
+          return reply.status(400).send({ error: 'NO_ACADEMIC_YEAR', message: 'No active academic year found' });
+        }
+        academicYearId = activeYear.id;
+      }
+
+      const term = await prisma.examTerm.create({
+        data: {
+          schoolId,
+          academicYearId,
+          name: body.name.trim(),
+          weightagePercent: body.weightagePercent ?? 50,
+        },
+      });
+
+      return reply.status(201).send({ term });
+    }
+  );
+
+  // 0.2 Create Exam Assessment
+  fastify.post(
+    '/assessments',
+    {
+      preHandler: [
+        authenticateToken,
+        requireActiveSchool,
+        requireSchoolRole([
+          SchoolRole.SCHOOL_OWNER,
+          SchoolRole.SCHOOL_ADMIN,
+          SchoolRole.PRINCIPAL,
+          SchoolRole.ACADEMIC_COORDINATOR,
+          SchoolRole.EXAM_CONTROLLER,
+          SchoolRole.TEACHER,
+          SchoolRole.CLASS_TEACHER,
+        ]),
+      ],
+    },
+    async (request, reply) => {
+      const schoolId = request.schoolContext!.id;
+      const body = request.body as {
+        termId: string;
+        subjectId: string;
+        name: string;
+        maxMarks: number;
+        passingMarks?: number;
+      };
+
+      if (!body.termId || !body.subjectId || !body.name || !body.maxMarks) {
+        return reply.status(400).send({
+          error: 'VALIDATION_ERROR',
+          message: 'termId, subjectId, name, and maxMarks are required',
+        });
+      }
+
+      const assessment = await prisma.examAssessment.create({
+        data: {
+          schoolId,
+          termId: body.termId,
+          subjectId: body.subjectId,
+          name: body.name.trim(),
+          maxMarks: body.maxMarks,
+          passingMarks: body.passingMarks ?? Math.round(body.maxMarks * 0.33),
+        },
+        include: {
+          term: true,
+          subject: true,
+        },
+      });
+
+      return reply.status(201).send({ assessment });
+    }
+  );
+
+  // 0.3 Get Saved Marks for an Assessment (prevents overwriting with 0 on reload)
+  fastify.get(
+    '/marks',
+    {
+      preHandler: [
+        authenticateToken,
+        requireActiveSchool,
+        requireSchoolRole([
+          SchoolRole.SCHOOL_OWNER,
+          SchoolRole.SCHOOL_ADMIN,
+          SchoolRole.PRINCIPAL,
+          SchoolRole.VICE_PRINCIPAL,
+          SchoolRole.ACADEMIC_COORDINATOR,
+          SchoolRole.EXAM_CONTROLLER,
+          SchoolRole.TEACHER,
+          SchoolRole.CLASS_TEACHER,
+        ]),
+      ],
+    },
+    async (request, reply) => {
+      const { assessmentId } = request.query as { assessmentId?: string };
+      if (!assessmentId) {
+        return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'assessmentId is required' });
+      }
+      const schoolId = request.schoolContext!.id;
+      const marks = await prisma.studentMark.findMany({
+        where: { schoolId, assessmentId },
+        select: {
+          studentId: true,
+          marksObtained: true,
+          grade: true,
+          remarks: true,
+        },
+      });
+      return reply.send({ marks });
     }
   );
 
@@ -65,7 +241,15 @@ export async function academicRoutes(fastify: FastifyInstance) {
       preHandler: [
         authenticateToken,
         requireActiveSchool,
-        requireSchoolRole([SchoolRole.SCHOOL_ADMIN, SchoolRole.TEACHER]),
+        requireSchoolRole([
+          SchoolRole.SCHOOL_OWNER,
+          SchoolRole.SCHOOL_ADMIN,
+          SchoolRole.PRINCIPAL,
+          SchoolRole.ACADEMIC_COORDINATOR,
+          SchoolRole.TEACHER,
+          SchoolRole.CLASS_TEACHER,
+          SchoolRole.EXAM_CONTROLLER,
+        ]),
       ],
     },
     async (request, reply) => {
@@ -146,7 +330,16 @@ export async function academicRoutes(fastify: FastifyInstance) {
       preHandler: [
         authenticateToken,
         requireActiveSchool,
-        requireSchoolRole([SchoolRole.SCHOOL_ADMIN, SchoolRole.TEACHER, SchoolRole.PARENT]),
+        requireSchoolRole([
+          SchoolRole.SCHOOL_OWNER,
+          SchoolRole.PRINCIPAL,
+          SchoolRole.VICE_PRINCIPAL,
+          SchoolRole.SCHOOL_ADMIN,
+          SchoolRole.TEACHER,
+          SchoolRole.CLASS_TEACHER,
+          SchoolRole.EXAM_CONTROLLER,
+          SchoolRole.PARENT,
+        ]),
       ],
     },
     async (request, reply) => {
@@ -192,7 +385,12 @@ export async function academicRoutes(fastify: FastifyInstance) {
       preHandler: [
         authenticateToken,
         requireActiveSchool,
-        requireSchoolRole([SchoolRole.SCHOOL_ADMIN]),
+        requireSchoolRole([
+          SchoolRole.SCHOOL_OWNER,
+          SchoolRole.PRINCIPAL,
+          SchoolRole.VICE_PRINCIPAL,
+          SchoolRole.SCHOOL_ADMIN,
+        ]),
       ],
     },
     async (request, reply) => {
@@ -247,6 +445,25 @@ export async function academicRoutes(fastify: FastifyInstance) {
           error: 'Bad Request',
           message: parsed.error.issues[0]?.message || 'Invalid notification payload',
         });
+      }
+
+      const schoolId = request.schoolContext!.id;
+      if (parsed.data.recipientUserId) {
+        const recipientMembership = await prisma.schoolMembership.findUnique({
+          where: {
+            schoolId_userId: {
+              schoolId,
+              userId: parsed.data.recipientUserId,
+            },
+          },
+        });
+        if (!recipientMembership || !recipientMembership.isActive) {
+          return reply.status(400).send({
+            statusCode: 400,
+            error: 'INVALID_RECIPIENT',
+            message: 'Notification recipient does not have an active membership in this school',
+          });
+        }
       }
 
       const jobId = await enqueueNotification(parsed.data);

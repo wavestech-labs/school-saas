@@ -3,9 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchWithAuth, clearClientSession, getActiveRole, setActiveSchoolId } from '@/lib/api';
-import { SquareHeader, UserSession } from '@/components/ui/SquareHeader';
-import { SquareSidebar } from '@/components/ui/SquareSidebar';
+import { SquareLayout } from '@/components/ui/SquareLayout';
+import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareCard, SquareButton, SquareInput, SquareSelect, SquareBadge } from '@/components/ui/SquarePrimitives';
+import { SchoolPrintHeader } from '@/components/ui/SchoolPrintHeader';
 
 interface StudentLookup {
   id: string;
@@ -43,17 +44,39 @@ interface PaymentReceipt {
 export default function CashierFeeCounterPage() {
   const router = useRouter();
   const [session, setSession] = useState<UserSession | null>(null);
-  const [admissionNo, setAdmissionNo] = useState('A001');
+  const [admissionNo, setAdmissionNo] = useState('');
   const [studentData, setStudentData] = useState<StudentLookup | null>(null);
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string>('');
-  const [paymentRupees, setPaymentRupees] = useState<string>('5000');
+  const [paymentRupees, setPaymentRupees] = useState<string>('');
   const [paymentMode, setPaymentMode] = useState<string>('CASH');
-  const [remarks, setRemarks] = useState<string>('Term fee payment');
+  const [remarks, setRemarks] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [paying, setPaying] = useState(false);
   const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [schoolInvoices, setSchoolInvoices] = useState<
+    Array<{
+      id: string;
+      student: { admissionNo: string; fullName: string; classSection?: string | null };
+      totalRupees: string;
+      paidRupees: string;
+      balanceRupees: string;
+      status: string;
+      dueDate: string;
+      payments?: Array<{ receiptNo: string; amountPaise: string; paymentMode: string; paymentDate: string }>;
+    }>
+  >([]);
+  const [ledgerTab, setLedgerTab] = useState<'DEFAULTERS' | 'RECEIPTS'>('DEFAULTERS');
+
+  const loadSchoolInvoices = async () => {
+    try {
+      const res = await fetchWithAuth<{ invoices: typeof schoolInvoices }>('/v1/school/invoices?limit=100');
+      setSchoolInvoices(res.invoices || []);
+    } catch {
+      // ignore background list failure
+    }
+  };
 
   useEffect(() => {
     async function init() {
@@ -79,20 +102,22 @@ export default function CashierFeeCounterPage() {
           role,
           memberships: verifyRes.memberships,
         });
-
-        lookupStudent('A001');
+        await loadSchoolInvoices();
       } catch (err: unknown) {
         console.error(err);
+        router.push('/login');
       }
     }
     init();
   }, [router]);
 
-  const lookupStudent = async (admNo: string) => {
+  const lookupStudent = async (admNo: string, preserveReceipt = false) => {
     if (!admNo.trim()) return;
     setLoading(true);
     setError(null);
-    setReceipt(null);
+    if (!preserveReceipt) {
+      setReceipt(null);
+    }
     try {
       const res = await fetchWithAuth<{ student: StudentLookup; invoices: InvoiceItem[] }>(
         `/v1/school/cashier/student/${encodeURIComponent(admNo.trim())}`
@@ -100,9 +125,10 @@ export default function CashierFeeCounterPage() {
       setStudentData(res.student);
       setInvoices(res.invoices);
       if (res.invoices.length > 0) {
-        setSelectedInvoiceId(res.invoices[0].id);
-        const duePaise = BigInt(res.invoices[0].totalPaise) - BigInt(res.invoices[0].paidPaise);
-        setPaymentRupees((Number(duePaise) / 100).toFixed(2));
+        const firstUnpaid = res.invoices.find((inv) => inv.status !== 'PAID') || res.invoices[0];
+        setSelectedInvoiceId(firstUnpaid.id);
+        const duePaise = BigInt(firstUnpaid.totalPaise) - BigInt(firstUnpaid.paidPaise);
+        setPaymentRupees(duePaise > BigInt(0) ? (Number(duePaise) / 100).toFixed(2) : '0.00');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Student lookup failed';
@@ -116,12 +142,12 @@ export default function CashierFeeCounterPage() {
 
   const handleLookupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    lookupStudent(admissionNo);
+    lookupStudent(admissionNo, false);
   };
 
   const handleCollectPayment = async () => {
     if (!selectedInvoiceId || !paymentRupees || parseFloat(paymentRupees) <= 0) {
-      alert('Please enter a valid payment amount.');
+      setError('Please enter a valid payment amount greater than ₹0.');
       return;
     }
 
@@ -144,7 +170,8 @@ export default function CashierFeeCounterPage() {
       });
 
       setReceipt(res.receipt);
-      lookupStudent(admissionNo); // Refresh balances
+      await lookupStudent(admissionNo, true); // Preserve receipt display
+      await loadSchoolInvoices();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Payment collection failed';
       setError(msg);
@@ -158,33 +185,25 @@ export default function CashierFeeCounterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col font-mono text-slate-100">
-      <div className="no-print">
-        <SquareHeader
-          session={session}
-          onLogout={() => {
-            clearClientSession();
-            router.push('/login');
-          }}
-          onSwitchSchool={(schoolId) => {
-            setActiveSchoolId(schoolId);
-            window.location.reload();
-          }}
-        />
-      </div>
-
-      <div className="flex-1 flex overflow-hidden">
-        <div className="no-print">
-          <SquareSidebar currentRole={session?.role} isSaasAdmin={session?.isSaasAdmin} />
-        </div>
-
-        <main className="flex-1 p-6 overflow-y-auto space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3 no-print">
+    <>
+      <SquareLayout
+      session={session}
+      onLogout={() => {
+        clearClientSession();
+        router.push('/login');
+      }}
+      onSwitchSchool={(schoolId) => {
+        setActiveSchoolId(schoolId);
+        window.location.reload();
+      }}
+    >
+      <div className="space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 no-print">
             <div>
-              <h1 className="text-base font-bold uppercase tracking-wider text-white">
+              <h1 className="text-base font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                 Cashier Fee Collection Counter
               </h1>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 Exact Integer-Paise Math // Sibling Concessions // Instant Printed Receipts
               </p>
             </div>
@@ -196,7 +215,7 @@ export default function CashierFeeCounterPage() {
           </div>
 
           {error && (
-            <div className="bg-red-950/80 border border-red-600 p-3 text-xs text-red-200 no-print">
+            <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-3 text-xs text-red-200 no-print">
               [TRANSACTION ERROR]: {error}
             </div>
           )}
@@ -220,26 +239,36 @@ export default function CashierFeeCounterPage() {
             </SquareCard>
           </div>
 
+          {/* Empty State before Lookup */}
+          {!studentData && !loading && (
+            <div className="no-print p-8 text-center text-slate-500 font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div className="text-sm font-bold text-slate-500 dark:text-slate-400 mb-1">[ READY FOR CASHIER TRANSACTION ]</div>
+              <p className="text-xs">
+                Enter a registered student admission number above to inspect fee ledger, view sibling concession, and collect payment.
+              </p>
+            </div>
+          )}
+
           {/* Student Dossier & Sibling Concession Banner */}
           {studentData && (
             <div className="no-print grid grid-cols-1 md:grid-cols-3 gap-4">
               <SquareCard title="Student Information">
                 <div className="space-y-1.5 text-xs pt-1">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">NAME:</span>
-                    <strong className="text-white">{studentData.fullName}</strong>
+                    <span className="text-slate-500 dark:text-slate-400">NAME:</span>
+                    <strong className="text-slate-900 dark:text-white">{studentData.fullName}</strong>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">CLASS:</span>
-                    <strong className="text-blue-400">{studentData.classSection}</strong>
+                    <span className="text-slate-500 dark:text-slate-400">CLASS:</span>
+                    <strong className="text-blue-700 dark:text-blue-400">{studentData.classSection}</strong>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">STATUS:</span>
+                    <span className="text-slate-500 dark:text-slate-400">STATUS:</span>
                     <SquareBadge status={studentData.status} variant="active" />
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">GUARDIAN:</span>
-                    <span className="text-slate-300 truncate max-w-[140px]">{studentData.guardian}</span>
+                    <span className="text-slate-500 dark:text-slate-400">GUARDIAN:</span>
+                    <span className="text-slate-700 dark:text-slate-300 truncate max-w-[140px]">{studentData.guardian}</span>
                   </div>
                 </div>
               </SquareCard>
@@ -247,12 +276,12 @@ export default function CashierFeeCounterPage() {
               <SquareCard title="Automated Sibling Concession">
                 <div className="space-y-1.5 text-xs pt-1">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">ENROLLED SIBLINGS:</span>
-                    <strong className="text-white">{studentData.siblingCount}</strong>
+                    <span className="text-slate-500 dark:text-slate-400">ENROLLED SIBLINGS:</span>
+                    <strong className="text-slate-900 dark:text-white">{studentData.siblingCount}</strong>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">DISCOUNT RATE:</span>
-                    <strong className="text-emerald-400 font-bold">
+                    <span className="text-slate-500 dark:text-slate-400">DISCOUNT RATE:</span>
+                    <strong className="text-emerald-700 dark:text-emerald-400 font-bold">
                       {studentData.siblingConcessionPercent}%
                     </strong>
                   </div>
@@ -277,17 +306,17 @@ export default function CashierFeeCounterPage() {
                         }}
                         className={`p-2 border cursor-pointer transition-colors ${
                           selectedInvoiceId === inv.id
-                            ? 'bg-blue-950/60 border-blue-500 text-white'
-                            : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                            ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-white'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:border-slate-700'
                         }`}
                       >
                         <div className="flex justify-between font-bold">
                           <span>DUE: {inv.dueDate}</span>
                           <SquareBadge status={inv.status} variant={inv.status === 'PAID' ? 'active' : 'pending'} />
                         </div>
-                        <div className="flex justify-between text-[11px] mt-1 text-slate-400">
+                        <div className="flex justify-between text-[11px] mt-1 text-slate-500 dark:text-slate-400">
                           <span>Billed: ₹{inv.totalRupees}</span>
-                          <span className="text-emerald-400">Paid: ₹{inv.paidRupees}</span>
+                          <span className="text-emerald-700 dark:text-emerald-400">Paid: ₹{inv.paidRupees}</span>
                         </div>
                       </div>
                     ))
@@ -298,7 +327,7 @@ export default function CashierFeeCounterPage() {
           )}
 
           {/* Payment Entry Form */}
-          {studentData && invoices.length > 0 && (
+          {studentData && invoices.length > 0 && invoices.find((i) => i.id === selectedInvoiceId)?.status !== 'PAID' && (
             <div className="no-print">
               <SquareCard title="2. Collect Fee Payment (Integer Paise Precision)">
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end pt-2">
@@ -306,7 +335,7 @@ export default function CashierFeeCounterPage() {
                     label="Payment Amount (₹ INR)"
                     type="number"
                     step="0.01"
-                    min="1"
+                    min="0.01"
                     value={paymentRupees}
                     onChange={(e) => setPaymentRupees(e.target.value)}
                   />
@@ -346,19 +375,12 @@ export default function CashierFeeCounterPage() {
 
           {/* Printable Fee Receipt (@media print clean layout) */}
           {receipt && (
-            <div className="border-2 border-slate-700 bg-white text-slate-900 p-8 font-mono max-w-2xl mx-auto shadow-2xl print-receipt-container">
-              {/* Receipt Header */}
-              <div className="border-b-2 border-slate-900 pb-4 text-center">
-                <div className="text-xl font-bold tracking-widest uppercase">
-                  {session?.schoolName || 'DELHI PUBLIC ACADEMY'}
-                </div>
-                <div className="text-xs text-slate-600 mt-1">
-                  OFFICIAL STUDENT FEE PAYMENT RECEIPT // BOARD AFFILIATION: CBSE/ICSE
-                </div>
-                <div className="text-xs text-slate-500 font-bold mt-1">
-                  RECEIPT NO: {receipt.receiptNo} • DATE: {receipt.collectedAt.split('T')[0]}
-                </div>
-              </div>
+            <div className="border-2 border-slate-300 dark:border-slate-700 bg-white text-slate-900 p-8 font-mono max-w-2xl mx-auto shadow-2xl print-receipt-container">
+              {/* Receipt Header (Real School Logo & Print Details) */}
+              <SchoolPrintHeader
+                fallbackSchoolName={session?.schoolName}
+                subtitle={`OFFICIAL STUDENT FEE PAYMENT RECEIPT • NO: ${receipt.receiptNo} • DATE: ${receipt.collectedAt.split('T')[0]}`}
+              />
 
               {/* Student Details */}
               <div className="grid grid-cols-2 gap-4 py-4 border-b border-slate-300 text-xs">
@@ -426,8 +448,163 @@ export default function CashierFeeCounterPage() {
               </div>
             </div>
           )}
-        </main>
-      </div>
+
+          {/* Pending Dues / Defaulters & Recent Receipts History */}
+          <div className="no-print pt-2">
+            <SquareCard title="School Fee Ledger — Pending Dues & Recent Receipts">
+              <div className="flex gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 mb-3">
+                <button
+                  type="button"
+                  onClick={() => setLedgerTab('DEFAULTERS')}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
+                    ledgerTab === 'DEFAULTERS'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  Pending Dues ({schoolInvoices.filter((i) => i.status !== 'PAID').length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLedgerTab('RECEIPTS')}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
+                    ledgerTab === 'RECEIPTS'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  Recent Receipts ({schoolInvoices.reduce((acc, i) => acc + (i.payments?.length || 0), 0)})
+                </button>
+              </div>
+
+              {ledgerTab === 'DEFAULTERS' ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500 uppercase text-[11px]">
+                      <tr>
+                        <th className="py-2 pr-3">Adm No</th>
+                        <th className="py-2 pr-3">Student</th>
+                        <th className="py-2 pr-3">Class</th>
+                        <th className="py-2 pr-3">Due Date</th>
+                        <th className="py-2 pr-3">Balance</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {schoolInvoices
+                        .filter((inv) => inv.status !== 'PAID')
+                        .slice(0, 25)
+                        .map((inv) => (
+                          <tr key={inv.id}>
+                            <td className="py-2 pr-3 font-mono font-bold text-blue-700 dark:text-blue-400">
+                              {inv.student.admissionNo}
+                            </td>
+                            <td className="py-2 pr-3 font-semibold text-slate-900 dark:text-white">
+                              {inv.student.fullName}
+                            </td>
+                            <td className="py-2 pr-3 text-slate-600 dark:text-slate-400">
+                              {inv.student.classSection || '—'}
+                            </td>
+                            <td className="py-2 pr-3 font-mono">{inv.dueDate}</td>
+                            <td className="py-2 pr-3 font-bold text-rose-700 dark:text-rose-400">
+                              ₹{inv.balanceRupees}
+                            </td>
+                            <td className="py-2 pr-3">
+                              <SquareBadge status={inv.status} variant="pending" />
+                            </td>
+                            <td className="py-2 text-right">
+                              <SquareButton
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setAdmissionNo(inv.student.admissionNo);
+                                  lookupStudent(inv.student.admissionNo, false);
+                                }}
+                              >
+                                Collect →
+                              </SquareButton>
+                            </td>
+                          </tr>
+                        ))}
+                      {schoolInvoices.filter((inv) => inv.status !== 'PAID').length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="py-4 text-center text-slate-500">
+                            No pending fee dues found.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500 uppercase text-[11px]">
+                      <tr>
+                        <th className="py-2 pr-3">Receipt No</th>
+                        <th className="py-2 pr-3">Student</th>
+                        <th className="py-2 pr-3">Mode</th>
+                        <th className="py-2 pr-3">Date</th>
+                        <th className="py-2 pr-3">Amount</th>
+                        <th className="py-2 text-right">Reprint</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {schoolInvoices
+                        .flatMap((inv) =>
+                          (inv.payments || []).map((p) => ({
+                            ...p,
+                            student: inv.student,
+                          }))
+                        )
+                        .slice(0, 25)
+                        .map((p) => (
+                          <tr key={p.receiptNo}>
+                            <td className="py-2 pr-3 font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                              {p.receiptNo}
+                            </td>
+                            <td className="py-2 pr-3 font-semibold text-slate-900 dark:text-white">
+                              {p.student.fullName} ({p.student.admissionNo})
+                            </td>
+                            <td className="py-2 pr-3">{p.paymentMode}</td>
+                            <td className="py-2 pr-3 font-mono">{String(p.paymentDate).split('T')[0]}</td>
+                            <td className="py-2 pr-3 font-bold">₹{(Number(p.amountPaise) / 100).toFixed(2)}</td>
+                            <td className="py-2 text-right">
+                              <SquareButton
+                                variant="outline"
+                                size="sm"
+                                onClick={async () => {
+                                  try {
+                                    const r = await fetchWithAuth<{ receipt: PaymentReceipt }>(
+                                      `/v1/school/cashier/receipts/${encodeURIComponent(p.receiptNo)}`
+                                    );
+                                    setReceipt(r.receipt);
+                                  } catch (err) {
+                                    setError(err instanceof Error ? err.message : 'Failed to load receipt');
+                                  }
+                                }}
+                              >
+                                Reprint
+                              </SquareButton>
+                            </td>
+                          </tr>
+                        ))}
+                      {schoolInvoices.every((i) => !i.payments || i.payments.length === 0) && (
+                        <tr>
+                          <td colSpan={6} className="py-4 text-center text-slate-500">
+                            No fee payments collected yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </SquareCard>
+          </div>
+        </div>
+      </SquareLayout>
 
       {/* Global CSS for Clean Native Printing */}
       <style jsx global>{`
@@ -448,6 +625,6 @@ export default function CashierFeeCounterPage() {
           }
         }
       `}</style>
-    </div>
+    </>
   );
 }

@@ -23,62 +23,64 @@ export function SquareTable<T>({
   isLoading = false,
 }: SquareTableProps<T>) {
   return (
-    <div className="w-full overflow-x-auto border border-slate-700 rounded-none bg-slate-950">
-      <table className="w-full text-left border-collapse text-xs">
-        <thead className="bg-slate-900 border-b border-slate-700">
-          <tr>
-            {columns.map((col, idx) => (
-              <th
-                key={idx}
-                className={`py-2 px-3 font-mono text-[11px] font-bold uppercase tracking-wider text-slate-300 border-r border-slate-800 last:border-r-0 ${
-                  col.className || ''
-                }`}
-              >
-                {col.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-800 font-mono">
-          {isLoading ? (
+    <div className="w-full overflow-hidden border border-slate-200/80 dark:border-slate-800/80 rounded-2xl bg-white dark:bg-slate-900 shadow-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse text-xs font-sans">
+          <thead className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300">
             <tr>
-              <td colSpan={columns.length} className="py-8 text-center text-slate-500 font-mono">
-                [ LOADING DATA FROM SERVER... ]
-              </td>
-            </tr>
-          ) : data.length === 0 ? (
-            <tr>
-              <td colSpan={columns.length} className="py-6 text-center text-slate-500 font-mono">
-                {emptyMessage}
-              </td>
-            </tr>
-          ) : (
-            data.map((row, rowIndex) => (
-              <tr
-                key={keyExtractor(row)}
-                className={`transition-colors hover:bg-slate-900/80 ${
-                  rowIndex % 2 === 0 ? 'bg-slate-950' : 'bg-slate-900/30'
-                }`}
-              >
-                {columns.map((col, colIndex) => (
-                  <td
-                    key={colIndex}
-                    className={`py-2 px-3 text-slate-200 border-r border-slate-800/80 last:border-r-0 ${
-                      col.className || ''
+              {columns.map((col, idx) => (
+                <th
+                  key={idx}
+                  className={`py-3 px-4 font-sans text-xs font-bold uppercase tracking-wider ${col.className || ''
                     }`}
-                  >
-                    {col.cell
-                      ? col.cell(row)
-                      : col.accessorKey
-                      ? String(row[col.accessorKey] ?? '')
-                      : null}
-                  </td>
-                ))}
+                >
+                  {col.header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-sans">
+            {isLoading ? (
+              <tr>
+                <td colSpan={columns.length} className="py-12 text-center text-slate-500 font-sans">
+                  <div className="flex items-center justify-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-blue-600 animate-ping"></span>
+                    <span>Querying Encrypted Ledger...</span>
+                  </div>
+                </td>
               </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+            ) : data.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="py-8 text-center text-slate-500 font-sans">
+                  {emptyMessage}
+                </td>
+              </tr>
+            ) : (
+              data.map((row, rowIndex) => (
+                <tr
+                  key={keyExtractor(row)}
+                  className={`transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/50 ${rowIndex % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/30 dark:bg-slate-800/20'
+                    }`}
+                >
+                  {columns.map((col, colIndex) => (
+                    <td
+                      key={colIndex}
+                      className={`py-3.5 px-4 text-slate-800 dark:text-slate-200 ${col.className || ''
+                        }`}
+                    >
+                      {col.cell
+                        ? col.cell(row)
+                        : col.accessorKey
+                          ? String(row[col.accessorKey] ?? '')
+                          : null}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

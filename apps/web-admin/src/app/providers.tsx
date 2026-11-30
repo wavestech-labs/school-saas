@@ -6,7 +6,8 @@ import {
   OnlineGuardManager,
   OnlineGuardProvider,
 } from '@school-saas/online-guard';
-import { fetchWithAuth, getAuthToken } from '@/lib/api';
+import { fetchWithAuth, getAuthToken, clearClientSession } from '@/lib/api';
+import { ThemeProvider } from '@/lib/theme';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   // Enforce Rule 1: Zero-Disk PII with gcTime 0, staleTime 0
@@ -33,12 +34,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return new OnlineGuardManager({
       heartbeatIntervalMs: 15000,
       verifySessionFn: async () => {
+        // Never lock out the login authentication gateway
+        if (typeof window !== 'undefined' && window.location.pathname === '/login') {
+          return true;
+        }
+
         const token = getAuthToken();
-        if (!token) return true; // Let unauthenticated users access public routes like /login
+        if (!token) return true; // Let unauthenticated users access public routes
         try {
           const res = await fetchWithAuth<{ valid: boolean }>('/v1/session/verify');
           return res.valid;
         } catch {
+          // If session expired or token is invalid, clear stale credentials
+          clearClientSession();
           return false;
         }
       },
@@ -51,7 +59,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <OnlineGuardProvider manager={guardManager} showOverlay={true}>
-        {children}
+        <ThemeProvider>
+          {children}
+        </ThemeProvider>
       </OnlineGuardProvider>
     </QueryClientProvider>
   );

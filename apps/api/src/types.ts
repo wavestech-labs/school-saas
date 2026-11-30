@@ -5,6 +5,7 @@ export interface UserTokenPayload {
   email: string;
   tokenVersion: number;
   isSaasAdmin: boolean;
+  tokenType?: 'access' | 'refresh';
   schoolId?: string;
   role?: SchoolRole;
 }

@@ -8,7 +8,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
     "lint": "echo lint ok",
-    "test": "tsx --test --test-concurrency=1 tests/api.test.ts tests/academic.test.ts tests/security-penetration.test.ts tests/concurrency.test.ts tests/financial-audit.test.ts tests/chaos-resilience.test.ts tests/e2e-workflow.test.ts tests/v1-acceptance-suite.test.ts"
+    "test": "tsx --test --test-concurrency=1 tests/api.test.ts tests/academic.test.ts tests/security-penetration.test.ts tests/concurrency.test.ts tests/financial-audit.test.ts tests/chaos-resilience.test.ts tests/e2e-workflow.test.ts tests/v1-acceptance-suite.test.ts tests/priority1-security.test.ts tests/priority2-finance.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",
@@ -20,13 +20,15 @@
     "bullmq": "^6.7.8",
     "dotenv": "^16.4.7",
     "fastify": "^5.2.1",
-    "ioredis": "^6.0.0"
+    "ioredis": "^6.0.0",
+    "nodemailer": "^10.6.1"
   },
   "devDependencies": {
     "@school-saas/config": "workspace:*",
     "@types/bcryptjs": "^2.4.6",
     "@types/ioredis": "^5.0.0",
     "@types/node": "^22.13.4",
+    "@types/nodemailer": "^8.0.2",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3"
   }

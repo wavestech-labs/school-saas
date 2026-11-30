@@ -3,9 +3,10 @@
 import React, { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { fetchWithAuth, clearClientSession, getActiveRole, setActiveSchoolId } from '@/lib/api';
-import { SquareHeader, UserSession } from '@/components/ui/SquareHeader';
-import { SquareSidebar } from '@/components/ui/SquareSidebar';
+import { SquareLayout } from '@/components/ui/SquareLayout';
+import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareButton, SquareBadge } from '@/components/ui/SquarePrimitives';
+import { SchoolPrintHeader } from '@/components/ui/SchoolPrintHeader';
 
 interface SubjectReport {
   code: string;
@@ -66,12 +67,19 @@ function StudentReportCardContent() {
           memberships: verifyRes.memberships,
         });
 
-        if (!studentId) {
-          setError('No student ID provided in URL');
-          return;
+        let targetStudentId = studentId;
+        if (!targetStudentId) {
+          const childrenRes = await fetchWithAuth<{ children: Array<{ id: string }> }>('/v1/parent/children');
+          if (childrenRes.children && childrenRes.children.length > 0) {
+            targetStudentId = childrenRes.children[0].id;
+            router.replace(`/portal/report-card?studentId=${encodeURIComponent(targetStudentId)}`);
+          } else {
+            setError('No linked student found. Open a student from Directory or Children Dashboard.');
+            return;
+          }
         }
 
-        const report = await fetchWithAuth<ReportCardData>(`/v1/academics/students/${studentId}/report-card`);
+        const report = await fetchWithAuth<ReportCardData>(`/v1/academics/students/${targetStudentId}/report-card`);
         setData(report);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Failed to generate report card';
@@ -84,33 +92,25 @@ function StudentReportCardContent() {
   }, [router, studentId]);
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col font-mono text-slate-100">
-      <div className="no-print">
-        <SquareHeader
-          session={session}
-          onLogout={() => {
-            clearClientSession();
-            router.push('/login');
-          }}
-          onSwitchSchool={(schoolId) => {
-            setActiveSchoolId(schoolId);
-            window.location.reload();
-          }}
-        />
-      </div>
-
-      <div className="flex-1 flex overflow-hidden">
-        <div className="no-print">
-          <SquareSidebar currentRole={session?.role} isSaasAdmin={session?.isSaasAdmin} />
-        </div>
-
-        <main className="flex-1 p-6 overflow-y-auto space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3 no-print">
+    <>
+      <SquareLayout
+        session={session}
+        onLogout={() => {
+          clearClientSession();
+          router.push('/login');
+        }}
+        onSwitchSchool={(schoolId) => {
+          setActiveSchoolId(schoolId);
+          window.location.reload();
+        }}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 no-print">
             <div>
-              <h1 className="text-base font-bold uppercase tracking-wider text-white">
+              <h1 className="text-base font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                 CBSE Official Student Report Card
               </h1>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 Continuous Comprehensive Evaluation (CCE) Formatted Academic Dossier
               </p>
             </div>
@@ -125,7 +125,7 @@ function StudentReportCardContent() {
           </div>
 
           {error && (
-            <div className="bg-red-950/80 border border-red-600 p-3 text-xs text-red-200 no-print">
+            <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-3 text-xs text-red-200 no-print">
               [REPORT CARD ERROR]: {error}
             </div>
           )}
@@ -136,18 +136,11 @@ function StudentReportCardContent() {
             </div>
           ) : data ? (
             <div className="bg-white text-slate-900 border-2 border-slate-900 p-8 max-w-3xl mx-auto shadow-2xl font-mono report-card-paper">
-              {/* Header */}
-              <div className="text-center border-b-2 border-slate-900 pb-4">
-                <div className="text-2xl font-bold tracking-widest uppercase">
-                  {data.school.name}
-                </div>
-                <div className="text-xs text-slate-600 font-semibold mt-1">
-                  AFFILIATED TO CENTRAL BOARD OF SECONDARY EDUCATION (CBSE), NEW DELHI
-                </div>
-                <div className="text-xs font-bold text-slate-800 mt-1 uppercase tracking-wider">
-                  ANNUAL ACADEMIC PROGRESS REPORT CARD // ACADEMIC YEAR {data.academicYear}
-                </div>
-              </div>
+              {/* Header (Real School Logo & Print Details) */}
+              <SchoolPrintHeader
+                fallbackSchoolName={data.school.name}
+                subtitle={`ANNUAL ACADEMIC PROGRESS REPORT CARD // ACADEMIC YEAR ${data.academicYear}`}
+              />
 
               {/* Student Demographics */}
               <div className="grid grid-cols-2 gap-4 py-4 border-b border-slate-300 text-xs">
@@ -257,8 +250,8 @@ function StudentReportCardContent() {
               </div>
             </div>
           ) : null}
-        </main>
-      </div>
+        </div>
+      </SquareLayout>
 
       <style jsx global>{`
         @media print {
@@ -278,7 +271,7 @@ function StudentReportCardContent() {
           }
         }
       `}</style>
-    </div>
+    </>
   );
 }
 

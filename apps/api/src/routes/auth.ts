@@ -1,9 +1,11 @@
 import { FastifyInstance } from 'fastify';
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@school-saas/db';
 import { LoginRequestSchema, RefreshTokenRequestSchema, SchoolRole } from '@school-saas/contracts';
 import { authenticateToken } from '../plugins/auth.js';
 import { UserTokenPayload } from '../types.js';
+import { sendMailIfConfigured, isSmtpConfigured } from '../lib/mailer.js';
 
 export async function authRoutes(fastify: FastifyInstance) {
   // POST /v1/auth/login
@@ -33,10 +35,41 @@ export async function authRoutes(fastify: FastifyInstance) {
       return reply.status(401).send({ error: 'ACCOUNT_DEACTIVATED', message: 'User account is deactivated' });
     }
 
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      const waitMins = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000));
+      return reply.status(423).send({
+        error: 'ACCOUNT_LOCKED',
+        message: `Account temporarily locked after repeated failed attempts. Try again in ${waitMins} minute(s).`,
+      });
+    }
+
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
-      return reply.status(401).send({ error: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+      const nextAttempts = (user.failedLoginAttempts || 0) + 1;
+      const shouldLock = nextAttempts >= 5;
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginAttempts: shouldLock ? 0 : nextAttempts,
+          lockedUntil: shouldLock ? new Date(Date.now() + 15 * 60 * 1000) : undefined,
+        },
+      });
+      return reply.status(shouldLock ? 423 : 401).send({
+        error: shouldLock ? 'ACCOUNT_LOCKED' : 'INVALID_CREDENTIALS',
+        message: shouldLock
+          ? 'Too many failed login attempts. Account locked for 15 minutes.'
+          : 'Invalid email or password',
+      });
     }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastLoginAt: new Date(),
+      },
+    });
 
     let activeRole: SchoolRole | undefined;
     if (schoolId) {
@@ -54,13 +87,19 @@ export async function authRoutes(fastify: FastifyInstance) {
       email: user.email,
       tokenVersion: user.tokenVersion,
       isSaasAdmin: user.isSaasAdmin,
+      tokenType: 'access',
       schoolId: schoolId || (user.memberships[0]?.schoolId ?? undefined),
       role: activeRole,
     };
 
     const accessToken = fastify.jwt.sign(tokenPayload, { expiresIn: '15m' });
     const refreshToken = fastify.jwt.sign(
-      { userId: user.id, tokenVersion: user.tokenVersion },
+      {
+        userId: user.id,
+        tokenVersion: user.tokenVersion,
+        tokenType: 'refresh',
+        schoolId: tokenPayload.schoolId,
+      },
       { expiresIn: '7d' }
     );
 
@@ -71,6 +110,7 @@ export async function authRoutes(fastify: FastifyInstance) {
         id: user.id,
         email: user.email,
         isSaasAdmin: user.isSaasAdmin,
+        mustChangePassword: user.mustChangePassword,
         memberships: user.memberships.map((m) => ({
           schoolId: m.schoolId,
           schoolName: m.school.name,
@@ -88,7 +128,16 @@ export async function authRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      const decoded = fastify.jwt.verify<{ userId: string; tokenVersion: number }>(parseResult.data.refreshToken);
+      const decoded = fastify.jwt.verify<{
+        userId: string;
+        tokenVersion: number;
+        tokenType?: string;
+        schoolId?: string;
+      }>(parseResult.data.refreshToken);
+
+      if (decoded.tokenType && decoded.tokenType !== 'refresh') {
+        return reply.status(401).send({ error: 'INVALID_TOKEN_TYPE', message: 'Invalid refresh token type' });
+      }
 
       const user = await prisma.user.findUnique({
         where: { id: decoded.userId },
@@ -99,13 +148,25 @@ export async function authRoutes(fastify: FastifyInstance) {
         return reply.status(401).send({ error: 'TOKEN_REVOKED', message: 'Refresh token is expired or revoked' });
       }
 
+      if (!user.isSaasAdmin && user.memberships.length === 0) {
+        return reply.status(403).send({
+          error: 'MEMBERSHIP_INACTIVE',
+          message: 'No active school membership found',
+        });
+      }
+
+      const targetMembership =
+        (decoded.schoolId && user.memberships.find((m) => m.schoolId === decoded.schoolId)) ||
+        user.memberships[0];
+
       const tokenPayload: UserTokenPayload = {
         userId: user.id,
         email: user.email,
         tokenVersion: user.tokenVersion,
         isSaasAdmin: user.isSaasAdmin,
-        schoolId: user.memberships[0]?.schoolId,
-        role: user.memberships[0]?.role as SchoolRole,
+        tokenType: 'access',
+        schoolId: targetMembership?.schoolId,
+        role: targetMembership ? (targetMembership.role as SchoolRole) : SchoolRole.SAAS_ADMIN,
       };
 
       const accessToken = fastify.jwt.sign(tokenPayload, { expiresIn: '15m' });
@@ -127,5 +188,92 @@ export async function authRoutes(fastify: FastifyInstance) {
     });
 
     return reply.send({ success: true, message: 'Logged out successfully. All sessions revoked.' });
+  });
+
+  // POST /v1/auth/forgot-password
+  fastify.post('/forgot-password', async (request, reply) => {
+    const body = request.body as { email?: string };
+    const email = body?.email?.trim().toLowerCase();
+    if (!email) {
+      return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'Email is required.' });
+    }
+
+    if (!isSmtpConfigured()) {
+      return reply.send({
+        success: true,
+        emailSent: false,
+        message:
+          'Automated email (SMTP) is not configured on this server. Please contact your School Principal or School Admin to reset your password from Staff Administration.',
+      });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (user && user.isActive) {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { resetTokenHash: tokenHash, resetTokenExpiresAt: expiresAt },
+      });
+
+      const webBase = process.env.WEB_APP_URL || 'http://localhost:3000';
+      const resetUrl = `${webBase}/reset-password?token=${rawToken}`;
+      await sendMailIfConfigured({
+        to: user.email,
+        subject: 'Nivexa School ERP — Password Reset Link',
+        text: `Reset your password using this link (valid for 30 minutes):\n${resetUrl}`,
+      });
+    }
+
+    return reply.send({
+      success: true,
+      emailSent: true,
+      message: 'If an active account exists for that email, a password reset link has been sent.',
+    });
+  });
+
+  // POST /v1/auth/reset-password
+  fastify.post('/reset-password', async (request, reply) => {
+    const body = request.body as { token?: string; newPassword?: string };
+    if (!body?.token || !body?.newPassword || body.newPassword.length < 8) {
+      return reply.status(400).send({
+        error: 'VALIDATION_ERROR',
+        message: 'Valid reset token and new password (min 8 characters) are required.',
+      });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(body.token).digest('hex');
+    const user = await prisma.user.findFirst({
+      where: {
+        resetTokenHash: tokenHash,
+        resetTokenExpiresAt: { gt: new Date() },
+      },
+    });
+
+    if (!user) {
+      return reply.status(400).send({
+        error: 'INVALID_OR_EXPIRED_TOKEN',
+        message: 'Reset link is invalid or has expired.',
+      });
+    }
+
+    const newHash = await bcrypt.hash(body.newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: newHash,
+        mustChangePassword: false,
+        resetTokenHash: null,
+        resetTokenExpiresAt: null,
+        tokenVersion: { increment: 1 },
+      },
+    });
+
+    return reply.send({
+      success: true,
+      message: 'Password reset successfully. You can now sign in with your new password.',
+    });
   });
 }
