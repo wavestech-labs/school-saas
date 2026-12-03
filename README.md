@@ -1,4 +1,4 @@
-# Multi-School Management SaaS Platform (India — CBSE/ICSE Workflows)
+# Multi-School Management SaaS Platform (India — CBSE/ICSE Workflows) 
 
 Enterprise-grade, multi-tenant School Management SaaS platform engineered with strict PostgreSQL Row-Level Security (RLS), Zero-Disk PII storage, 4-layer server authorization, and cross-platform clients (Web, Desktop, Mobile).
 
