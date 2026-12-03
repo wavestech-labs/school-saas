@@ -5,7 +5,7 @@
   "type": "module",
   "main": "./dist/application.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && esbuild src/index.ts --bundle --platform=node --format=esm --alias:@school-saas/db=../../packages/db/dist/index.js --alias:@school-saas/contracts=../../packages/contracts/dist/index.js --outfile=dist/vercel-handler.mjs",
     "dev": "tsx watch src/local.ts",
     "start": "node dist/local.js",
     "lint": "echo lint ok",
@@ -28,6 +28,7 @@
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.13.4",
     "@types/nodemailer": "^8.0.2",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3"
   }
