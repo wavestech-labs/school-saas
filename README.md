@@ -21,10 +21,9 @@ flowchart TD
     ClientTeacher --> SharedGuard
     ClientParent --> SharedGuard
 
-    SharedGuard --> FastifyAPI["REST API (Fastify + BullMQ)"]
+    SharedGuard --> FastifyAPI["REST API (Fastify, Vercel-ready)"]
     SharedContracts --> FastifyAPI
 
-    FastifyAPI --> Redis["Redis 7 (Rate Limit, BullMQ)"]
     FastifyAPI --> PG["PostgreSQL 16 (Strict Dual-Role RLS)"]
 ```
 
@@ -35,7 +34,7 @@ flowchart TD
 ```text
 school-saas/
 ├── apps/
-│   ├── api/                    # Fastify REST API, 4-layer auth, BullMQ queues
+│   ├── api/                    # Fastify REST API, 4-layer auth, durable in-app notifications
 │   ├── web-admin/              # Next.js 15 (SaaS Admin + School Admin Portal)
 │   ├── desktop-win/            # Tauri 2 + Vite + React (Windows DPAPI secure storage)
 │   ├── mobile-teacher/         # Expo Android App (Attendance roll-call)
@@ -47,7 +46,7 @@ school-saas/
 │   ├── ui-web/                 # Shared React + Tailwind CSS design system
 │   └── config/                 # Workspace tsconfig, eslint configs
 ├── docker/
-│   └── docker-compose.yml      # PostgreSQL 16 + Redis 7 services
+│   └── docker-compose.yml      # PostgreSQL 16 service
 ├── load-tests/
 │   └── attendance-burst.k6.js  # k6 morning attendance rush benchmark
 ├── scripts/
@@ -64,7 +63,7 @@ school-saas/
 ## Core Engineering Rules Enforced
 
 1. **Rule 1: Zero-Disk PII:** Student PII, attendance, and grades are strictly forbidden from SQLite or unencrypted disk. TanStack Query is configured with `gcTime: 0, staleTime: 0`. Background heartbeat verifies session every 15 seconds; memory is purged on network disconnect.
-2. **Rule 2: Fail-Closed Dual-Role RLS:** Database queries run under the unprivileged role `saas_app` (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`). Every tenant table has `FORCE ROW LEVEL SECURITY` with transaction-scoped `set_config('app.current_school_id', schoolId, true)`. Unset tenant context returns 0 rows.
+2. **Rule 2: Fail-Closed Dual-Role RLS:** Database queries run under the unprivileged role `saas_app` (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`). All 25 school-scoped tables have `FORCE ROW LEVEL SECURITY` with transaction-scoped `set_config('app.current_school_id', schoolId, true)`. Unset tenant context returns 0 rows.
 3. **Rule 3: 4-Layer Authorization:**
    - Layer 1: JWT & database `token_version` kill-switch.
    - Layer 2: School subscription state gate (`ACTIVE` vs `SUSPENDED`).
@@ -93,18 +92,26 @@ pnpm turbo build
 ```
 
 ### 4. Database Setup & RLS Configuration
-```bash
-# Push Prisma schema to PostgreSQL
-pnpm --filter @school-saas/db db:push
 
-# Apply dual roles and RLS policies
+Configure `DATABASE_URL`, `MIGRATOR_DATABASE_URL`, and `APP_DATABASE_URL` for the local Docker PostgreSQL service before running database commands. The development defaults target the local `school_saas` database.
+
+```bash
+# Create the runtime and migrator roles
 Get-Content packages/db/scripts/setup-roles.sql | docker exec -i school_saas_postgres psql -U postgres -d school_saas
-Get-Content packages/db/scripts/setup-rls.sql | docker exec -i school_saas_postgres psql -U postgres -d school_saas
+
+# Apply committed Prisma migrations using DATABASE_URL for saas_migrator
+pnpm --filter @school-saas/db db:deploy
+
+# Apply RLS policies and financial constraints; verify all 25 tenant tables
+pnpm --filter @school-saas/db exec tsx scripts/apply-p0-hardening.ts
 
 # Verify 0 unprotected tables in RLS audit
 Get-Content packages/db/scripts/verify-rls.sql | docker exec -i school_saas_postgres psql -U postgres -d school_saas -t -A
 
-# Seed test tenant data
+# For an existing development database, back up first, then run the compatible data backfill
+pnpm --filter @school-saas/db exec tsx scripts/backfill-p1.ts
+
+# Seed test tenants on a disposable development database only; use SEED_DATABASE_URL for a privileged seed connection
 pnpm --filter @school-saas/db db:seed
 ```
 
@@ -136,11 +143,16 @@ Or on Linux/macOS:
 ```bash
 ./scripts/verify-ci.sh
 ```
+See [docs/OPERATIONS_RUNBOOK.md](docs/OPERATIONS_RUNBOOK.md) for role separation, production configuration, backup, restore, and rollback guidance.
 
-**Test Coverage:**
-- `@school-saas/db`: 5/5 PostgreSQL RLS multi-tenant isolation tests.
-- `@school-saas/online-guard`: 5/5 zero-cache and memory purging tests.
-- `@school-saas/api`: 17/17 security, control plane, CBSE/ICSE grading, report cards, TC issuance, and BullMQ notification tests.
+**Current Test Coverage:**
+- `@school-saas/contracts`: 6 validation tests.
+- `@school-saas/db`: 15 PostgreSQL RLS, tenant isolation, and integrity tests.
+- `@school-saas/online-guard`: 11 zero-cache, session lock, and memory purge tests.
+- `@school-saas/api`: 55 authentication, authorization, academics, finance, workflow, and health tests.
+- `@school-saas/mobile-teacher`: 3 attendance state tests; `@school-saas/mobile-parent`: 1 parent data-domain test.
+- `@school-saas/desktop-win`: 2 secure token storage tests; `@school-saas/web-admin`: 2 session token and refresh tests.
+- Run `pnpm test` for the complete unit/integration suite and `pnpm verify:production-config` with deployment secrets loaded for the production configuration gate.
 
 ---
 
@@ -151,15 +163,16 @@ Or on Linux/macOS:
 .\scripts\backup-db.ps1
 ```
 - Custom-format `pg_dump`
-- AES-256 symmetric encryption (PBKDF2 SHA-256 with 50,000 iterations)
-- SHA-256 checksum generation
-- 7-day automated retention rotation
+- AES-256-CBC with PBKDF2-SHA256 (600,000 iterations), a fresh random salt and IV, and HMAC-SHA256 authentication
+- SHA-256 checksum for transfer corruption detection; authenticated HMAC is checked before decryption
+- Backup retention and offsite storage must be configured by the deployment operator
 
 ### Test Restore Drill
 ```powershell
 .\scripts\restore-db.ps1
 ```
-- Validates SHA-256 checksum
-- Decrypts dump with passphrase
+- Validates checksum and HMAC before decrypting the encrypted dump
+- Requires `BACKUP_PASSPHRASE` with at least 20 characters; no shared default key exists
 - Restores into temporary `school_saas_restore_drill` database
-- Audits public tables and cleans up
+- The local CI PowerShell pipeline tests healthy restore, modified ciphertext, forged checksum, and wrong-key rejection
+- Deployment retention, access control, and staging restore still require real infrastructure and operator credentials

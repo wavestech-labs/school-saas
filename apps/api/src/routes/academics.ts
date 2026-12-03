@@ -15,7 +15,6 @@ import {
 } from '../plugins/auth.js';
 import { generateStudentReportCard } from '../services/reportCard.js';
 import { issueTransferCertificate } from '../services/transferCertificate.js';
-import { enqueueNotification } from '../services/notifications.js';
 
 export async function academicRoutes(fastify: FastifyInstance) {
   // 0. List Assessments in School
@@ -37,14 +36,14 @@ export async function academicRoutes(fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const schoolId = request.schoolContext!.id;
-      const assessments = await prisma.examAssessment.findMany({
+      const assessments = await withTenantContext(schoolId, (tx) => tx.examAssessment.findMany({
         where: { schoolId },
         include: {
           term: true,
           subject: true,
         },
         orderBy: { createdAt: 'desc' },
-      });
+      }));
 
       return reply.send({
         assessments: assessments.map((a) => ({
@@ -78,11 +77,11 @@ export async function academicRoutes(fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const schoolId = request.schoolContext!.id;
-      const terms = await prisma.examTerm.findMany({
+      const terms = await withTenantContext(schoolId, (tx) => tx.examTerm.findMany({
         where: { schoolId },
         include: { academicYear: true },
         orderBy: { createdAt: 'asc' },
-      });
+      }));
 
       return reply.send({
         terms: terms.map((t) => ({
@@ -221,7 +220,7 @@ export async function academicRoutes(fastify: FastifyInstance) {
         return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'assessmentId is required' });
       }
       const schoolId = request.schoolContext!.id;
-      const marks = await prisma.studentMark.findMany({
+      const marks = await withTenantContext(schoolId, (tx) => tx.studentMark.findMany({
         where: { schoolId, assessmentId },
         select: {
           studentId: true,
@@ -229,7 +228,7 @@ export async function academicRoutes(fastify: FastifyInstance) {
           grade: true,
           remarks: true,
         },
-      });
+      }));
       return reply.send({ marks });
     }
   );
@@ -279,7 +278,7 @@ export async function academicRoutes(fastify: FastifyInstance) {
       }
 
       // Upsert marks within tenant context
-      const savedMarks = await withTenantContext(schoolId, async () => {
+      const savedMarks = await withTenantContext(schoolId, async (tx) => {
         const records = [];
         for (const entry of entries) {
           const percentage =
@@ -288,7 +287,7 @@ export async function academicRoutes(fastify: FastifyInstance) {
               : 0;
           const cbse = calculateCbseGrade(percentage);
 
-          const record = await prisma.studentMark.upsert({
+          const record = await tx.studentMark.upsert({
             where: {
               schoolId_studentId_assessmentId: {
                 schoolId,
@@ -427,7 +426,7 @@ export async function academicRoutes(fastify: FastifyInstance) {
     }
   );
 
-  // 4. Dispatch Push Notification via BullMQ
+  // 4. Persist a school-scoped in-app notification.
   fastify.post(
     '/notifications/dispatch',
     {
@@ -448,6 +447,14 @@ export async function academicRoutes(fastify: FastifyInstance) {
       }
 
       const schoolId = request.schoolContext!.id;
+      if (parsed.data.recipientPhone) {
+        return reply.status(503).send({
+          success: false,
+          error: 'EXTERNAL_NOTIFICATION_UNAVAILABLE',
+          message: 'SMS delivery is not configured. Send this notification in-app by recipientUserId or omit recipientPhone for a school-wide in-app alert.',
+        });
+      }
+
       if (parsed.data.recipientUserId) {
         const recipientMembership = await prisma.schoolMembership.findUnique({
           where: {
@@ -466,12 +473,22 @@ export async function academicRoutes(fastify: FastifyInstance) {
         }
       }
 
-      const jobId = await enqueueNotification(parsed.data);
+      const notification = await prisma.notification.create({
+        data: {
+          schoolId,
+          recipientUserId: parsed.data.recipientUserId ?? null,
+          notificationType: parsed.data.type,
+          priority: ['ATTENDANCE_ABSENT', 'FEE_DUE'].includes(parsed.data.type) ? 'HIGH' : 'NORMAL',
+          title: parsed.data.title,
+          message: parsed.data.body,
+        },
+      });
 
-      return reply.status(202).send({
+      return reply.status(201).send({
         success: true,
-        jobId,
-        message: 'Notification enqueued for delivery',
+        notificationId: notification.id,
+        channel: 'in_app',
+        message: 'Notification saved to the school in-app feed',
       });
     }
   );

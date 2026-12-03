@@ -30,16 +30,10 @@ export async function attendanceRoutes(fastify: FastifyInstance) {
       }
 
       const schoolId = request.schoolContext!.id;
-      const records = await prisma.attendanceRecord.findMany({
-        where: {
-          schoolId,
-          attendanceDate: targetDate,
-        },
-        select: {
-          studentId: true,
-          status: true,
-        },
-      });
+      const records = await withTenantContext(schoolId, (tx) => tx.attendanceRecord.findMany({
+        where: { schoolId, attendanceDate: targetDate },
+        select: { studentId: true, status: true },
+      }));
 
       return reply.send({
         date: targetDate.toISOString().split('T')[0],
@@ -77,27 +71,40 @@ export async function attendanceRoutes(fastify: FastifyInstance) {
 
       // Execute within PostgreSQL RLS Tenant Context
       const result = await withTenantContext(schoolId, async (tx) => {
-        // Create records with unique idempotencyKey per record to guarantee idempotency
-        let insertedCount = 0;
-        for (const item of records) {
-          const itemKey = `${idempotencyKey}-${item.studentId}`;
-          await tx.$executeRaw`
-            INSERT INTO attendance_records (id, school_id, student_id, attendance_date, status, marked_by, idempotency_key, created_at)
-            VALUES (gen_random_uuid(), ${schoolId}::uuid, ${item.studentId}::uuid, ${attendanceDate}::date, ${item.status}, ${markerId}::uuid, ${itemKey}, NOW())
-            ON CONFLICT (school_id, student_id, attendance_date)
-            DO UPDATE SET
-              status = EXCLUDED.status,
-              marked_by = EXCLUDED.marked_by,
-              idempotency_key = EXCLUDED.idempotency_key;
-          `;
-          insertedCount++;
+        // Validate relational ownership inside the same RLS-scoped transaction.
+        const ownedStudentCount = await tx.student.count({
+          where: { schoolId, id: { in: records.map((record) => record.studentId) } },
+        });
+        if (ownedStudentCount !== records.length) {
+          return { invalidStudent: true as const, count: 0 };
         }
-        return insertedCount;
+
+        // One set-based upsert keeps large class roll calls fast while preserving
+        // one stable idempotency key per student and school/day uniqueness.
+        const count = await tx.$executeRaw`
+          INSERT INTO attendance_records
+            (id, school_id, student_id, attendance_date, status, marked_by, idempotency_key, created_at)
+          SELECT
+            gen_random_uuid(), ${schoolId}::uuid, incoming.student_id::uuid, ${attendanceDate}::date,
+            incoming.status, ${markerId}::uuid, ${idempotencyKey} || '-' || incoming.student_id, NOW()
+          FROM jsonb_to_recordset(${JSON.stringify(records.map(({ studentId, status }) => ({ student_id: studentId, status })))}::jsonb)
+            AS incoming(student_id text, status text)
+          ON CONFLICT (school_id, student_id, attendance_date)
+          DO UPDATE SET
+            status = EXCLUDED.status,
+            marked_by = EXCLUDED.marked_by,
+            idempotency_key = EXCLUDED.idempotency_key;
+        `;
+        return { invalidStudent: false as const, count };
       });
+
+      if (result.invalidStudent) {
+        return reply.status(400).send({ error: 'INVALID_STUDENT', message: 'Every student must belong to the active school.' });
+      }
 
       return reply.status(200).send({
         success: true,
-        count: result,
+        count: result.count,
         idempotencyKey,
       });
     }

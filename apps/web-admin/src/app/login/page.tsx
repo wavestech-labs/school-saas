@@ -44,7 +44,7 @@ export default function LoginPage() {
         throw new Error(data.message || data.error || 'Authentication rejected by security gate.');
       }
 
-      setAuthToken(data.accessToken);
+      setAuthToken(data.accessToken, data.refreshToken);
       setCurrentUser(data.user);
 
       if (data.user.isSaasAdmin) {

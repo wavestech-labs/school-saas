@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   OnlineGuardManager,
@@ -10,6 +11,7 @@ import { fetchWithAuth, getAuthToken, clearClientSession } from '@/lib/api';
 import { ThemeProvider } from '@/lib/theme';
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   // Enforce Rule 1: Zero-Disk PII with gcTime 0, staleTime 0
   const [queryClient] = useState(
     () =>
@@ -58,7 +60,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <OnlineGuardProvider manager={guardManager} showOverlay={true}>
+      <OnlineGuardProvider manager={guardManager} showOverlay={pathname !== '/login'}>
         <ThemeProvider>
           {children}
         </ThemeProvider>

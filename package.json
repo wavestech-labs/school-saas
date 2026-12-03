@@ -7,9 +7,10 @@
     "build": "turbo build",
     "dev": "turbo dev",
     "lint": "turbo lint",
-    "test": "turbo test",
+    "test": "turbo test --concurrency=1 --env-mode=loose",
     "verify": "powershell -ExecutionPolicy Bypass -File scripts/verify-ci.ps1",
     "verify:sh": "bash scripts/verify-ci.sh",
+    "verify:production-config": "pnpm --filter @school-saas/api exec tsx ../../scripts/verify-production-config.ts",
     "db:generate": "turbo db:generate",
     "db:migrate": "turbo db:migrate",
     "db:seed": "turbo db:seed"

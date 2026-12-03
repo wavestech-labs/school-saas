@@ -1,0 +1,114 @@
+import Fastify, { FastifyInstance } from 'fastify';
+import cors from '@fastify/cors';
+import jwt from '@fastify/jwt';
+import rateLimit from '@fastify/rate-limit';
+import { prisma, runWithTenantRequestScope } from '@school-saas/db';
+import dotenv from 'dotenv';
+import { authRoutes } from './routes/auth.js';
+import { sessionRoutes } from './routes/session.js';
+import { adminRoutes } from './routes/admin.js';
+import { attendanceRoutes } from './routes/attendance.js';
+import { parentRoutes } from './routes/parent.js';
+import { academicRoutes } from './routes/academics.js';
+import { schoolRoutes } from './routes/school.js';
+import { profileRoutes } from './routes/profile.js';
+
+dotenv.config();
+
+// Enable clean JSON serialization for BigInt values across all routes
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(BigInt.prototype as any).toJSON = function () {
+  return this.toString();
+};
+
+export async function buildApp(app = Fastify({
+  logger: process.env.NODE_ENV === 'test' ? false : { redact: ['req.headers.authorization', 'req.headers.cookie'] },
+})): Promise<FastifyInstance> {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const jwtSecret = process.env.JWT_SECRET || (isProduction ? '' : 'local_test_jwt_secret_change_before_production_32chars');
+  if (jwtSecret.length < 32) {
+    throw new Error('JWT_SECRET must contain at least 32 characters.');
+  }
+
+  const configuredOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000')
+    .split(',').map((origin) => origin.trim()).filter(Boolean);
+  if (isProduction && !process.env.CORS_ORIGINS?.trim()) {
+    throw new Error('CORS_ORIGINS must list allowed production web origins.');
+  }
+  const allowedOrigins = new Set(configuredOrigins);
+
+  // Fastify's onRequest callback establishes a per-request async context. Auth
+  // hooks then attach the verified tenant, which the Prisma client applies to
+  // every protected-table query for the rest of this request only.
+  app.addHook('onRequest', (_request, _reply, done) => {
+    runWithTenantRequestScope(done);
+  });
+
+  // CORS
+  await app.register(cors, {
+    origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
+    credentials: true,
+  });
+
+  // Rate Limiting (100 req / min default)
+  await app.register(rateLimit, {
+    max: 1000,
+    timeWindow: '1 minute',
+  });
+
+  // JWT
+  await app.register(jwt, {
+    secret: jwtSecret,
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    const normalizedError = error instanceof Error ? error : new Error(String(error));
+    const candidateStatus = typeof error === 'object' && error !== null && 'statusCode' in error
+      ? Number((error as { statusCode?: unknown }).statusCode)
+      : 500;
+    const statusCode = candidateStatus >= 400 && candidateStatus < 600 ? candidateStatus : 500;
+    request.log.error({ err: normalizedError, route: request.routeOptions.url, method: request.method }, 'Request failed');
+    return reply.status(statusCode).send({
+      error: statusCode >= 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_FAILED',
+      message: statusCode >= 500 ? 'An unexpected server error occurred.' : normalizedError.message,
+    });
+  });
+
+  // Liveness is intentionally independent of database and queue availability.
+  app.get('/health', async () => {
+    return { status: 'ok', timestamp: new Date().toISOString() };
+  });
+  app.get('/health/live', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
+  app.get('/health/ready', async (request, reply) => {
+    const checks = { database: 'ok' };
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+    } catch (error) {
+      request.log.error({
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        errorCode: typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : undefined,
+        databaseUrlConfigured: Boolean(process.env.APP_DATABASE_URL || process.env.DATABASE_URL),
+      }, 'Database readiness check failed');
+      checks.database = 'unavailable';
+    }
+
+    if (checks.database !== 'ok') {
+      return reply.status(503).send({ status: 'not_ready', checks });
+    }
+    return reply.send({ status: 'ready', checks, timestamp: new Date().toISOString() });
+  });
+
+  // Register Routes
+  await app.register(authRoutes, { prefix: '/v1/auth' });
+  await app.register(sessionRoutes, { prefix: '/v1/session' });
+  await app.register(adminRoutes, { prefix: '/v1/admin' });
+  await app.register(attendanceRoutes, { prefix: '/v1/attendance' });
+  await app.register(parentRoutes, { prefix: '/v1/parent' });
+  await app.register(academicRoutes, { prefix: '/v1/academics' });
+  await app.register(schoolRoutes, { prefix: '/v1/school' });
+  await app.register(profileRoutes, { prefix: '/v1/profile' });
+
+  return app;
+}

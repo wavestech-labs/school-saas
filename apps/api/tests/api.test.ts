@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '@school-saas/db';
-import { buildApp } from '../src/server.js';
+import { buildApp } from '../src/application.js';
 
 let app: FastifyInstance;
 let schoolA: { id: string; code: string; name: string };

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '@school-saas/db';
-import { buildApp } from '../src/server.js';
-import { closeNotificationServices } from '../src/services/notifications.js';
+import { buildApp } from '../src/application.js';
 
 let app: FastifyInstance;
 
@@ -39,7 +38,6 @@ test('Deep Security Penetration 1: API 4-Layer Authorization & IDOR Penetration 
   const validParentAToken = parentALogin.json().accessToken;
 
   t.after(async () => {
-    await closeNotificationServices();
     await app.close();
   });
 

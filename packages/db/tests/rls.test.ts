@@ -13,6 +13,7 @@ const appDatabaseUrl =
   'postgresql://saas_app:app_runtime_password@localhost:5432/school_saas?schema=public';
 
 const migratorUrl =
+  process.env.SEED_DATABASE_URL ||
   process.env.MIGRATOR_DATABASE_URL ||
   process.env.DATABASE_URL ||
   'postgresql://postgres:postgrespassword@localhost:5432/school_saas?schema=public';

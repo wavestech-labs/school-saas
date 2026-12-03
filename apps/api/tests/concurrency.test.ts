@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FastifyInstance } from 'fastify';
 import { prisma, withTenantContext } from '@school-saas/db';
-import { buildApp } from '../src/server.js';
-import { closeNotificationServices } from '../src/services/notifications.js';
+import { buildApp } from '../src/application.js';
 
 let app: FastifyInstance;
 
@@ -34,7 +33,6 @@ test('Deep Testing 3: Concurrency & Race-Condition Verification', async (t) => {
   });
 
   t.after(async () => {
-    await closeNotificationServices();
     await app.close();
   });
 

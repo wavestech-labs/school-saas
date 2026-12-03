@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { setTeacherAuthToken, setTeacherSchoolId } from '../lib/api.js';
+import { fetchTeacherApi, persistTeacherAuthToken, setTeacherSchoolId } from '../lib/api.js';
 
 interface LoginScreenProps {
-  onLoginSuccess: (user: { email: string; schoolName: string }) => void;
+  onLoginSuccess: (user: { email: string; schoolName: string }) => Promise<void>;
 }
 
 export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
-  const [email, setEmail] = useState('teacher@school-a.com');
-  const [password, setPassword] = useState('Password@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,21 +17,20 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     setLoading(true);
 
     try {
-      const res = await fetch('http://10.0.2.2:4000/v1/auth/login', {
+      const data = await fetchTeacherApi<{
+        accessToken: string;
+        refreshToken: string;
+        user: { email: string; memberships: Array<{ schoolId: string; schoolName: string; role: string }> };
+      }>('/v1/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Login failed');
-
-      setTeacherAuthToken(data.accessToken);
+      await persistTeacherAuthToken(data.accessToken, data.refreshToken);
       if (data.user.memberships.length > 0) {
         setTeacherSchoolId(data.user.memberships[0].schoolId);
       }
 
-      onLoginSuccess({
+      await onLoginSuccess({
         email: data.user.email,
         schoolName: data.user.memberships[0]?.schoolName || 'School A',
       });
@@ -57,6 +56,7 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           onChangeText={setEmail}
           autoCapitalize="none"
           keyboardType="email-address"
+          placeholder="teacher@school.edu"
         />
 
         <Text style={styles.label}>Password</Text>

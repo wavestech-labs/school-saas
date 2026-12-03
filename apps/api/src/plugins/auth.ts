@@ -1,6 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { SchoolRole } from '@school-saas/contracts';
-import { prisma } from '@school-saas/db';
+import { prisma, setCurrentTenantScope, withTenantContext } from '@school-saas/db';
 import { UserTokenPayload } from '../types.js';
 
 /**
@@ -52,6 +52,7 @@ export async function authenticateToken(request: FastifyRequest, reply: FastifyR
       schoolId: decoded.schoolId,
       role: decoded.role,
     };
+    if (decoded.schoolId) setCurrentTenantScope(decoded.schoolId);
   } catch (err) {
     return reply.status(401).send({ error: 'INVALID_TOKEN', message: 'Token verification failed' });
   }
@@ -92,6 +93,7 @@ export async function requireActiveSchool(request: FastifyRequest, reply: Fastif
   }
 
   request.schoolContext = school;
+  setCurrentTenantScope(school.id);
 }
 
 /**
@@ -152,15 +154,17 @@ export async function verifyParentStudentRelation(request: FastifyRequest, reply
     return reply.status(400).send({ error: 'MISSING_STUDENT_ID', message: 'Student ID parameter is required' });
   }
 
-  const guardianLink = await prisma.studentGuardian.findUnique({
+  const schoolId = request.schoolContext.id;
+  const guardianUserId = request.userPayload.userId;
+  const guardianLink = await withTenantContext(schoolId, (tx) => tx.studentGuardian.findUnique({
     where: {
       schoolId_guardianUserId_studentId: {
-        schoolId: request.schoolContext.id,
-        guardianUserId: request.userPayload.userId,
+        schoolId,
+        guardianUserId,
         studentId: studentId,
       },
     },
-  });
+  }));
 
   if (!guardianLink) {
     return reply.status(403).send({

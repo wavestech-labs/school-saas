@@ -1,6 +1,6 @@
 -- -------------------------------------------------------------
 -- Row Level Security (RLS) Configuration
--- Mandatory FAIL-CLOSED Isolation for ALL 18 Tenant-Scoped Tables
+-- Mandatory FAIL-CLOSED Isolation for all tenant-scoped tables
 -- -------------------------------------------------------------
 
 DO $$
@@ -29,6 +29,7 @@ DECLARE
     'fee_invoice_items',
     'fee_structures',
     'fee_payments',
+    'roles',
     'user_roles',
     'notifications'
   ];

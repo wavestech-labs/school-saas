@@ -18,7 +18,7 @@ async function main() {
     console.log('Applying setup-rls.sql...');
     const rlsSql = fs.readFileSync(path.resolve(process.cwd(), 'scripts/setup-rls.sql'), 'utf-8');
     await client.query(rlsSql);
-    console.log('✓ setup-rls.sql applied (18 tenant tables protected + audit_logs append-only).');
+    console.log('✓ setup-rls.sql applied (25 tenant tables protected + audit_logs append-only).');
 
     console.log('Applying setup-constraints.sql...');
     const constraintsSql = fs.readFileSync(
@@ -28,7 +28,7 @@ async function main() {
     await client.query(constraintsSql);
     console.log('✓ setup-constraints.sql applied (CHECK constraints + single current academic year index).');
 
-    // Verify all 18 tenant tables have relrowsecurity = true and relforcerowsecurity = true
+    // Verify all 25 tenant tables have relrowsecurity = true and relforcerowsecurity = true
     const verifyRes = await client.query<{
       relname: string;
       relrowsecurity: boolean;
@@ -44,7 +44,7 @@ async function main() {
           'students', 'guardians', 'student_guardians', 'student_enrollments', 'student_promotions',
           'attendance_records', 'fee_invoices', 'audit_logs', 'exam_terms', 'subjects',
           'exam_assessments', 'student_marks', 'transfer_certificates', 'fee_heads',
-          'fee_invoice_items', 'fee_structures', 'fee_payments', 'user_roles', 'notifications'
+          'fee_invoice_items', 'fee_structures', 'fee_payments', 'roles', 'user_roles', 'notifications'
         )
       ORDER BY c.relname;
     `);
@@ -56,8 +56,8 @@ async function main() {
       }
       console.log(`  ✓ ${row.relname}: RLS=${row.relrowsecurity}, FORCE=${row.relforcerowsecurity}`);
     }
-    if (verifyRes.rows.length !== 24) {
-      throw new Error(`Expected 24 tenant tables, found ${verifyRes.rows.length}`);
+    if (verifyRes.rows.length !== 25) {
+      throw new Error(`Expected 25 tenant tables, found ${verifyRes.rows.length}`);
     }
   } finally {
     client.release();

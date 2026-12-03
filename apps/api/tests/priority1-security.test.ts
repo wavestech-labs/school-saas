@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { buildApp } from '../src/application.js';
 
-const API_BASE = 'http://localhost:4000';
+let API_BASE = '';
 
 async function req(path: string, opts: RequestInit = {}, token?: string, schoolId?: string) {
   const headers: Record<string, string> = {
@@ -21,6 +22,10 @@ async function req(path: string, opts: RequestInit = {}, token?: string, schoolI
 }
 
 async function runPriority1SecurityVerification() {
+  const app = await buildApp();
+  API_BASE = await app.listen({ port: 0, host: '127.0.0.1' });
+
+  try {
   console.log('\n========================================================================');
   console.log(' PRIORITY 1 VERIFICATION: SECURITY, PRIVACY, RBAC & ROLE PROTECTION');
   console.log('========================================================================\n');
@@ -28,7 +33,7 @@ async function runPriority1SecurityVerification() {
   const ts = Date.now();
   const saasLogin = await req('/v1/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'admin@schoolsaas.com', password: 'SuperAdmin@2026!' }),
+    body: JSON.stringify({ email: 'admin@saas.local', password: 'Password@123' }),
   });
   assert.equal(saasLogin.status, 200, 'SaaS Admin login must succeed');
   const saasToken = saasLogin.json.accessToken;
@@ -256,6 +261,9 @@ async function runPriority1SecurityVerification() {
   console.log('\n========================================================================');
   console.log(' ALL PRIORITY 1 SECURITY & LOGIC TESTS PASSED (100%)');
   console.log('========================================================================\n');
+  } finally {
+    await app.close();
+  }
 }
 
 runPriority1SecurityVerification().catch((err) => {

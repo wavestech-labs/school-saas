@@ -7,7 +7,7 @@ interface LoginScreenProps {
     email: string;
     isSaasAdmin: boolean;
     memberships: Array<{ schoolId: string; schoolName: string; role: string }>;
-  }) => void;
+  }) => Promise<void>;
 }
 
 export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
@@ -35,8 +35,8 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
         throw new Error(data.message || data.error || 'Login failed');
       }
 
-      await saveAuthTokenSecure(data.accessToken);
-      onLoginSuccess(data.user);
+      await saveAuthTokenSecure(data.accessToken, data.refreshToken);
+      await onLoginSuccess(data.user);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
@@ -105,35 +105,9 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           </button>
         </form>
 
-        <div className="mt-6 border-t border-slate-800/80 pt-5">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2.5 text-center">
-            One-Click Demo Login
-          </p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <button
-              onClick={() => {
-                setEmail('admin@school-a.com');
-                setPassword('Password@123');
-                executeLogin('admin@school-a.com', 'Password@123');
-              }}
-              className="rounded-lg bg-slate-800 hover:bg-slate-700 p-2 text-slate-300 text-left border border-slate-700"
-            >
-              <div className="font-semibold text-white">School A Admin</div>
-              <div className="text-[10px] text-slate-400">Delhi Public</div>
-            </button>
-            <button
-              onClick={() => {
-                setEmail('teacher@school-a.com');
-                setPassword('Password@123');
-                executeLogin('teacher@school-a.com', 'Password@123');
-              }}
-              className="rounded-lg bg-slate-800 hover:bg-slate-700 p-2 text-slate-300 text-left border border-slate-700"
-            >
-              <div className="font-semibold text-white">Teacher A</div>
-              <div className="text-[10px] text-slate-400">Attendance</div>
-            </button>
-          </div>
-        </div>
+        <p className="mt-6 border-t border-slate-800/80 pt-5 text-center text-xs text-slate-500">
+          Sign in with the account provided by your school administrator.
+        </p>
       </div>
     </div>
   );

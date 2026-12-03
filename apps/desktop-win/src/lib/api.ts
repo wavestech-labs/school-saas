@@ -1,6 +1,6 @@
-import { getAuthTokenSecure } from './secureStorage.js';
+import { clearAuthTokenSecure, getAuthTokenSecure, getRefreshTokenSecure, saveAuthTokenSecure } from './secureStorage.js';
 
-const API_BASE = 'http://localhost:4000';
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:4000';
 let activeSchoolId: string | null = null;
 
 export function setActiveSchoolId(id: string | null) {
@@ -11,7 +11,23 @@ export function getActiveSchoolId(): string | null {
   return activeSchoolId;
 }
 
-export async function fetchWithDesktopAuth<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function refreshAccessToken(): Promise<boolean> {
+  const refreshToken = await getRefreshTokenSecure();
+  if (!refreshToken) return false;
+  try {
+    const response = await fetch(`${API_BASE}/v1/auth/refresh`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }),
+    });
+    if (!response.ok) return false;
+    const result = await response.json() as { accessToken: string };
+    await saveAuthTokenSecure(result.accessToken, refreshToken);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchWithDesktopAuth<T>(path: string, options: RequestInit = {}, mayRefresh = true): Promise<T> {
   const token = await getAuthTokenSecure();
   const schoolId = getActiveSchoolId();
 
@@ -34,6 +50,11 @@ export async function fetchWithDesktopAuth<T>(path: string, options: RequestInit
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
+    if (res.status === 401 && !path.startsWith('/v1/auth/')) {
+      if (mayRefresh && await refreshAccessToken()) return fetchWithDesktopAuth<T>(path, options, false);
+      await clearAuthTokenSecure();
+      setActiveSchoolId(null);
+    }
     throw new Error(errorData.message || errorData.error || `HTTP ${res.status}`);
   }
 

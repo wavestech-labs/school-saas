@@ -1,68 +1,140 @@
-# Automated Encrypted PostgreSQL Restore Drill Script (Windows / Docker)
 param (
   [string]$EncryptedFile,
-  [string]$Passphrase = $env:BACKUP_PASSPHRASE
+  [string]$Passphrase = $env:BACKUP_PASSPHRASE,
+  [string]$Database = "school_saas_restore_drill",
+  [switch]$ReplaceTarget,
+  [switch]$DropAfterTest
 )
 
-if (-not $Passphrase) {
-  $Passphrase = "default_backup_encryption_passphrase_2026"
-}
-
+$ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent $PSScriptRoot
 $FullBackupDir = Join-Path $RootDir "backups"
-
+if (-not $Passphrase -or $Passphrase.Length -lt 20) {
+  throw "Set BACKUP_PASSPHRASE to the backup key with at least 20 characters. No default key is used."
+}
+if ($Database -notmatch '^[a-z][a-z0-9_]{0,62}$') { throw "Target database name is invalid." }
+if ($Database -ne "school_saas_restore_drill" -and -not $ReplaceTarget) {
+  throw "Restoring over a non-drill database requires the explicit -ReplaceTarget switch."
+}
 if (-not $EncryptedFile) {
-  # Pick the latest backup
-  $latest = Get-ChildItem -Path $FullBackupDir -Filter "*.enc" | Sort-Object CreationTime -Descending | Select-Object -First 1
-  if (-not $latest) {
-    throw "No encrypted backup found in backups/ directory."
-  }
+  $latest = Get-ChildItem -LiteralPath $FullBackupDir -Filter "*.dump.enc" | Sort-Object CreationTime -Descending | Select-Object -First 1
+  if (-not $latest) { throw "No encrypted backup found in backups/ directory." }
   $EncryptedFile = $latest.FullName
 }
-
-Write-Host "Starting Restore Verification Drill for: $EncryptedFile" -ForegroundColor Cyan
-
+$EncryptedFile = (Resolve-Path -LiteralPath $EncryptedFile).Path
 $ChecksumFile = $EncryptedFile -replace '\.enc$', '.sha256'
-if (Test-Path $ChecksumFile) {
-  Write-Host "[1/3] Verifying SHA-256 integrity checksum..." -ForegroundColor Yellow
-  $expectedHash = (Get-Content $ChecksumFile).Split(" ")[0].Trim().ToUpper()
-  $actualHash = (Get-FileHash -Path $EncryptedFile -Algorithm SHA256).Hash.ToUpper()
-
-  if ($expectedHash -ne $actualHash) {
-    throw "INTEGRITY CORRUPTED: Checksum mismatch! Expected $expectedHash, got $actualHash"
-  }
-  Write-Host "Integrity Check Passed!" -ForegroundColor Green
-}
-
 $DecryptedFile = $EncryptedFile -replace '\.enc$', '.restored.dump'
+$CipherFile = $EncryptedFile -replace '\.enc$', '.cipher.tmp'
+$Magic = [System.Text.Encoding]::ASCII.GetBytes("SSASBKP2")
+$HeaderSize = 8 + 4 + 16 + 16
+$TagSize = 32
+$KeyMaterial = $null
+$Aes = $null
 
-Write-Host "[2/3] Decrypting AES-256 backup..." -ForegroundColor Yellow
-$salt = [byte[]](0x41,0x6e,0x74,0x69,0x67,0x72,0x61,0x76,0x69,0x74,0x79,0x53,0x61,0x61,0x53,0x31)
-$derive = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($Passphrase, $salt, 50000, [System.Security.Cryptography.HashAlgorithmName]::SHA256)
-$aes = [System.Security.Cryptography.Aes]::Create()
-$aes.KeySize = 256
-$aes.Key = $derive.GetBytes(32)
-$aes.IV = $derive.GetBytes(16)
+try {
+  Write-Host "Verifying encrypted backup integrity..." -ForegroundColor Cyan
+  if (-not (Test-Path -LiteralPath $ChecksumFile)) { throw "Backup checksum file is missing." }
+  $ExpectedHash = (Get-Content -LiteralPath $ChecksumFile -Raw).Trim().Split(" ")[0].ToUpperInvariant()
+  $HashAlgorithm = [System.Security.Cryptography.SHA256]::Create()
+  $HashStream = [System.IO.File]::OpenRead($EncryptedFile)
+  try { $ActualHash = [System.BitConverter]::ToString($HashAlgorithm.ComputeHash($HashStream)).Replace('-', '').ToUpperInvariant() }
+  finally { $HashStream.Dispose(); $HashAlgorithm.Dispose() }
+  if ($ExpectedHash -ne $ActualHash) { throw "Encrypted backup checksum mismatch." }
 
-$inBytes = [System.IO.File]::ReadAllBytes((Resolve-Path $EncryptedFile))
-$decryptor = $aes.CreateDecryptor()
-$outBytes = $decryptor.TransformFinalBlock($inBytes, 0, $inBytes.Length)
-[System.IO.File]::WriteAllBytes($DecryptedFile, $outBytes)
+  $EncryptedLength = (Get-Item -LiteralPath $EncryptedFile).Length
+  if ($EncryptedLength -le ($HeaderSize + $TagSize)) { throw "Encrypted backup is truncated." }
+  $Input = [System.IO.File]::OpenRead($EncryptedFile)
+  $Reader = [System.IO.BinaryReader]::new($Input)
+  try {
+    $FileMagic = $Reader.ReadBytes(8)
+    if ([System.Convert]::ToBase64String($FileMagic) -ne [System.Convert]::ToBase64String($Magic)) {
+      throw "Unsupported or invalid backup format."
+    }
+    $Iterations = $Reader.ReadInt32()
+    if ($Iterations -lt 100000 -or $Iterations -gt 2000000) { throw "Backup key derivation parameters are invalid." }
+    $Salt = $Reader.ReadBytes(16)
+    $Iv = $Reader.ReadBytes(16)
+    if ($Salt.Length -ne 16 -or $Iv.Length -ne 16) { throw "Encrypted backup header is truncated." }
+    $CipherLength = $EncryptedLength - $HeaderSize - $TagSize
 
-Write-Host "[3/3] Testing restore integrity in PostgreSQL test database..." -ForegroundColor Yellow
-docker exec -i school_saas_postgres psql -U postgres -c "DROP DATABASE IF EXISTS school_saas_restore_drill;"
-docker exec -i school_saas_postgres psql -U postgres -c "CREATE DATABASE school_saas_restore_drill;"
-docker cp $DecryptedFile school_saas_postgres:/tmp/restore.dump
-docker exec -i school_saas_postgres pg_restore -U postgres -d school_saas_restore_drill /tmp/restore.dump --clean --if-exists --no-owner --no-privileges
-docker exec -i school_saas_postgres rm -f /tmp/restore.dump
+    $Derive = [System.Security.Cryptography.Rfc2898DeriveBytes]::new(
+      $Passphrase, $Salt, $Iterations, [System.Security.Cryptography.HashAlgorithmName]::SHA256
+    )
+    $KeyMaterial = $Derive.GetBytes(64)
+    $Mac = [System.Security.Cryptography.HMACSHA256]::new($KeyMaterial[32..63])
+    $Input.Position = 0
+    $Remaining = $EncryptedLength - $TagSize
+    $Buffer = New-Object byte[] 65536
+    while ($Remaining -gt 0) {
+      $ToRead = [int][Math]::Min($Buffer.Length, $Remaining)
+      $Read = $Input.Read($Buffer, 0, $ToRead)
+      if ($Read -le 0) { throw "Encrypted backup ended unexpectedly." }
+      [void]$Mac.TransformBlock($Buffer, 0, $Read, $Buffer, 0)
+      $Remaining -= $Read
+    }
+    [void]$Mac.TransformFinalBlock((New-Object byte[] 0), 0, 0)
+    $CalculatedTag = $Mac.Hash
+    $Mac.Dispose()
+    $Input.Position = $EncryptedLength - $TagSize
+    $StoredTag = $Reader.ReadBytes($TagSize)
+    $Difference = 0
+    for ($Index = 0; $Index -lt $TagSize; $Index++) { $Difference = $Difference -bor ($CalculatedTag[$Index] -bxor $StoredTag[$Index]) }
+    if ($Difference -ne 0) { throw "Backup authentication failed: wrong key or modified payload." }
 
-# Cleanup decrypted dump on disk
-Remove-Item -Path $DecryptedFile -Force
+    $Input.Position = $HeaderSize
+    $CipherOutput = [System.IO.File]::Open($CipherFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    try {
+      $Remaining = $CipherLength
+      while ($Remaining -gt 0) {
+        $ToRead = [int][Math]::Min($Buffer.Length, $Remaining)
+        $Read = $Input.Read($Buffer, 0, $ToRead)
+        if ($Read -le 0) { throw "Encrypted payload ended unexpectedly." }
+        $CipherOutput.Write($Buffer, 0, $Read)
+        $Remaining -= $Read
+      }
+    } finally { $CipherOutput.Dispose() }
+  } finally { $Reader.Dispose(); $Input.Dispose() }
 
-# Audit restore database
-$tableCount = docker exec -i school_saas_postgres psql -U postgres -d school_saas_restore_drill -t -A -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
-Write-Host "Restore Drill Verified: $tableCount tables successfully restored in 'school_saas_restore_drill'." -ForegroundColor Green
+  Write-Host "Decrypting backup into a temporary file..." -ForegroundColor Cyan
+  $Aes = [System.Security.Cryptography.Aes]::Create()
+  $Aes.KeySize = 256
+  $Aes.Mode = [System.Security.Cryptography.CipherMode]::CBC
+  $Aes.Padding = [System.Security.Cryptography.PaddingMode]::PKCS7
+  $Aes.Key = $KeyMaterial[0..31]
+  $Aes.IV = $Iv
+  $Decryptor = $Aes.CreateDecryptor()
+  $CipherInput = [System.IO.File]::OpenRead($CipherFile)
+  $PlainOutput = [System.IO.File]::Open($DecryptedFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+  try {
+    $Crypto = [System.Security.Cryptography.CryptoStream]::new($CipherInput, $Decryptor, [System.Security.Cryptography.CryptoStreamMode]::Read)
+    try { $Crypto.CopyTo($PlainOutput) }
+    finally { $Crypto.Dispose() }
+  } finally { $PlainOutput.Dispose(); $CipherInput.Dispose(); $Decryptor.Dispose() }
 
-# Drop drill database
-docker exec -i school_saas_postgres psql -U postgres -c "DROP DATABASE school_saas_restore_drill;"
-Write-Host "Restore Drill Completed Successfully!" -ForegroundColor Green
+  Write-Host "Restoring to isolated database '$Database'..." -ForegroundColor Yellow
+  docker exec school_saas_postgres psql -U postgres -d postgres -c "DROP DATABASE IF EXISTS $Database;"
+  if ($LASTEXITCODE -ne 0) { throw "Could not prepare restore database." }
+  docker exec school_saas_postgres psql -U postgres -d postgres -c "CREATE DATABASE $Database;"
+  if ($LASTEXITCODE -ne 0) { throw "Could not create restore database." }
+  $ContainerRestore = "/tmp/school-saas-restore-$([guid]::NewGuid().ToString('N')).dump"
+  docker cp $DecryptedFile "school_saas_postgres:$ContainerRestore"
+  if ($LASTEXITCODE -ne 0) { throw "Could not copy decrypted dump to PostgreSQL container." }
+  docker exec school_saas_postgres pg_restore -U postgres -d $Database $ContainerRestore --clean --if-exists --no-owner --no-privileges
+  if ($LASTEXITCODE -ne 0) { throw "pg_restore failed." }
+  docker exec school_saas_postgres rm -f $ContainerRestore | Out-Null
+
+  $TableCount = docker exec school_saas_postgres psql -U postgres -d $Database -t -A -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
+  if ($LASTEXITCODE -ne 0 -or [int]$TableCount -lt 1) { throw "Restored database did not pass the schema audit." }
+  Write-Host "Restore verified: $TableCount public tables are present." -ForegroundColor Green
+
+  if ($DropAfterTest) {
+    docker exec school_saas_postgres psql -U postgres -d postgres -c "DROP DATABASE $Database;"
+    if ($LASTEXITCODE -ne 0) { throw "Could not drop the temporary restore database." }
+  }
+} finally {
+  foreach ($Artifact in @($DecryptedFile, $CipherFile)) {
+    if (Test-Path -LiteralPath $Artifact) { Remove-Item -LiteralPath $Artifact -Force -ErrorAction SilentlyContinue }
+  }
+  if ($KeyMaterial) { [Array]::Clear($KeyMaterial, 0, $KeyMaterial.Length) }
+  if ($Aes) { $Aes.Dispose() }
+}

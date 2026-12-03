@@ -43,7 +43,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
       academicYear?: string;
     };
 
-    if (!body.code || !body.name) {
+    if (typeof body.code !== 'string' || typeof body.name !== 'string' || !body.code.trim() || !body.name.trim()) {
       return reply.status(400).send({
         error: 'VALIDATION_ERROR',
         message: 'School code and school name are required',
@@ -52,8 +52,28 @@ export async function adminRoutes(fastify: FastifyInstance) {
 
     const schoolCode = body.code.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
     const schoolName = body.name.trim();
+    if (body.ownerEmail !== undefined && typeof body.ownerEmail !== 'string') {
+      return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'Owner email must be a string.' });
+    }
     const ownerEmail = (body.ownerEmail || `admin@${schoolCode}.edu`).trim().toLowerCase();
-    const ownerPassword = body.ownerPassword?.trim() || `${schoolCode.charAt(0).toUpperCase() + schoolCode.slice(1)}@2026!`;
+    if (schoolCode.length > 64 || schoolName.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
+      return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'School code, name, or owner email is invalid.' });
+    }
+    const suppliedOwnerPassword = body.ownerPassword?.trim();
+    if (suppliedOwnerPassword && (
+      suppliedOwnerPassword.length < 12 ||
+      !/[a-z]/.test(suppliedOwnerPassword) ||
+      !/[A-Z]/.test(suppliedOwnerPassword) ||
+      !/\d/.test(suppliedOwnerPassword) ||
+      !/[^A-Za-z0-9]/.test(suppliedOwnerPassword)
+    )) {
+      return reply.status(400).send({
+        error: 'WEAK_OWNER_PASSWORD',
+        message: 'Owner password must be at least 12 characters and include uppercase, lowercase, number, and symbol.',
+      });
+    }
+    const ownerPassword = suppliedOwnerPassword || `${crypto.randomBytes(24).toString('hex')}Aa1!`;
+    const ownerPasswordGenerated = !suppliedOwnerPassword;
 
     // 1. Idempotency Check: Verify school code is not already registered
     const existingSchool = await prisma.school.findUnique({
@@ -66,6 +86,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
         message: `School with code "${schoolCode}" already exists. Please choose a unique identifier.`,
       });
     }
+
+    const existingOwner = await prisma.user.findUnique({ where: { email: ownerEmail }, select: { id: true } });
 
     // 2. Coordinated Provisioning Transaction
     const passwordHash = await bcrypt.hash(ownerPassword, 10);
@@ -84,6 +106,10 @@ export async function adminRoutes(fastify: FastifyInstance) {
         },
       });
 
+      // The rest of provisioning writes school-scoped rows under forced RLS.
+      // Carry this school context only for the duration of the transaction.
+      await tx.$executeRaw`SELECT set_config('app.current_school_id', ${school.id}, true)`;
+
       // Step B: Create / Upsert School Owner User Account
       const ownerUser = await tx.user.upsert({
         where: { email: ownerEmail },
@@ -93,6 +119,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
           passwordHash,
           isActive: true,
           isSaasAdmin: false,
+          mustChangePassword: ownerPasswordGenerated,
         },
       });
 
@@ -150,7 +177,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
           id: ownerUser.id,
           email: ownerUser.email,
           role: membership.role,
-          initialPassword: ownerPassword,
+          initialPassword: existingOwner ? null : ownerPassword,
+          mustChangePassword: existingOwner ? ownerUser.mustChangePassword : ownerPasswordGenerated,
         },
         academicYear: {
           id: academicYear.id,

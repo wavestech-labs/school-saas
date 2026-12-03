@@ -1,4 +1,5 @@
 node_modules
+.vercel
 dist
 .next
 out
@@ -6,9 +7,12 @@ out
 *.log
 .env
 .env.local
-.env.*.local
+.env.*
+!.env.example
 *.tsbuildinfo
 backups/
 *.dump
 *.enc
 *.sha256
+
+.vercel

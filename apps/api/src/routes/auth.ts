@@ -9,7 +9,7 @@ import { sendMailIfConfigured, isSmtpConfigured } from '../lib/mailer.js';
 
 export async function authRoutes(fastify: FastifyInstance) {
   // POST /v1/auth/login
-  fastify.post('/login', async (request, reply) => {
+  fastify.post('/login', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request, reply) => {
     const parseResult = LoginRequestSchema.safeParse(request.body);
     if (!parseResult.success) {
       return reply.status(400).send({ error: 'VALIDATION_ERROR', details: parseResult.error.format() });
@@ -121,7 +121,7 @@ export async function authRoutes(fastify: FastifyInstance) {
   });
 
   // POST /v1/auth/refresh
-  fastify.post('/refresh', async (request, reply) => {
+  fastify.post('/refresh', { config: { rateLimit: { max: 30, timeWindow: '15 minutes' } } }, async (request, reply) => {
     const parseResult = RefreshTokenRequestSchema.safeParse(request.body);
     if (!parseResult.success) {
       return reply.status(400).send({ error: 'VALIDATION_ERROR', details: parseResult.error.format() });
@@ -191,7 +191,7 @@ export async function authRoutes(fastify: FastifyInstance) {
   });
 
   // POST /v1/auth/forgot-password
-  fastify.post('/forgot-password', async (request, reply) => {
+  fastify.post('/forgot-password', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (request, reply) => {
     const body = request.body as { email?: string };
     const email = body?.email?.trim().toLowerCase();
     if (!email) {
@@ -220,22 +220,22 @@ export async function authRoutes(fastify: FastifyInstance) {
 
       const webBase = process.env.WEB_APP_URL || 'http://localhost:3000';
       const resetUrl = `${webBase}/reset-password?token=${rawToken}`;
-      await sendMailIfConfigured({
+      const delivery = await sendMailIfConfigured({
         to: user.email,
         subject: 'Nivexa School ERP — Password Reset Link',
         text: `Reset your password using this link (valid for 30 minutes):\n${resetUrl}`,
       });
+      if (!delivery.sent) request.log.error({ code: 'RESET_EMAIL_DELIVERY_FAILED' }, 'Password reset delivery failed');
     }
 
     return reply.send({
       success: true,
-      emailSent: true,
       message: 'If an active account exists for that email, a password reset link has been sent.',
     });
   });
 
   // POST /v1/auth/reset-password
-  fastify.post('/reset-password', async (request, reply) => {
+  fastify.post('/reset-password', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request, reply) => {
     const body = request.body as { token?: string; newPassword?: string };
     if (!body?.token || !body?.newPassword || body.newPassword.length < 8) {
       return reply.status(400).send({

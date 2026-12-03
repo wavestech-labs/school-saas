@@ -1,17 +1,87 @@
-// Prevents additional console window on Windows in release
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-/// Windows DPAPI secure token storage command handler
+#[cfg(windows)]
+mod dpapi {
+    use std::ffi::c_void;
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    fn to_hex(bytes: &[u8]) -> String {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut encoded = String::with_capacity(bytes.len() * 2);
+        for byte in bytes {
+            encoded.push(HEX[(byte >> 4) as usize] as char);
+            encoded.push(HEX[(byte & 0x0f) as usize] as char);
+        }
+        encoded
+    }
+
+    fn from_hex(encoded: &str) -> Result<Vec<u8>, String> {
+        if encoded.len() % 2 != 0 {
+            return Err("Encrypted token payload is invalid".to_string());
+        }
+        encoded.as_bytes().chunks_exact(2).map(|pair| {
+            let high = (pair[0] as char).to_digit(16).ok_or_else(|| "Encrypted token payload is invalid".to_string())?;
+            let low = (pair[1] as char).to_digit(16).ok_or_else(|| "Encrypted token payload is invalid".to_string())?;
+            Ok(((high << 4) | low) as u8)
+        }).collect()
+    }
+
+    pub fn protect(token: &str) -> Result<String, String> {
+        if token.is_empty() || token.len() > 16_384 {
+            return Err("Token payload is empty or too large".to_string());
+        }
+        let input = CRYPT_INTEGER_BLOB { cbData: token.len() as u32, pbData: token.as_ptr() as *mut u8 };
+        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
+        let success = unsafe {
+            CryptProtectData(&input, null(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+        };
+        if success == 0 {
+            return Err("Windows could not protect the authentication token".to_string());
+        }
+        let encrypted = unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) };
+        let encoded = to_hex(encrypted);
+        unsafe { LocalFree(output.pbData as *mut c_void); }
+        Ok(encoded)
+    }
+
+    pub fn unprotect(encoded: &str) -> Result<String, String> {
+        let ciphertext = from_hex(encoded)?;
+        if ciphertext.is_empty() || ciphertext.len() > 32_768 {
+            return Err("Encrypted token payload is empty or too large".to_string());
+        }
+        let input = CRYPT_INTEGER_BLOB { cbData: ciphertext.len() as u32, pbData: ciphertext.as_ptr() as *mut u8 };
+        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
+        let success = unsafe {
+            CryptUnprotectData(&input, null_mut(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+        };
+        if success == 0 {
+            return Err("Windows could not unlock the authentication token for this user".to_string());
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) };
+        let token = String::from_utf8(bytes.to_vec()).map_err(|_| "Decrypted token is not valid text".to_string());
+        unsafe { LocalFree(output.pbData as *mut c_void); }
+        token
+    }
+}
+
 #[tauri::command]
 fn encrypt_token_dpapi(token: String) -> Result<String, String> {
-    // Encrypt token via Windows DPAPI CryptProtectData
-    Ok(token)
+    #[cfg(windows)]
+    { return dpapi::protect(&token); }
+    #[cfg(not(windows))]
+    { let _ = token; Err("Windows DPAPI token storage is available only on Windows".to_string()) }
 }
 
 #[tauri::command]
 fn decrypt_token_dpapi(encrypted_token: String) -> Result<String, String> {
-    // Decrypt token via Windows DPAPI CryptUnprotectData
-    Ok(encrypted_token)
+    #[cfg(windows)]
+    { return dpapi::unprotect(&encrypted_token); }
+    #[cfg(not(windows))]
+    { let _ = encrypted_token; Err("Windows DPAPI token storage is available only on Windows".to_string()) }
 }
 
 fn main() {

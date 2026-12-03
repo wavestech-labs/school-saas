@@ -1,6 +1,5 @@
-import { buildApp } from '../apps/api/src/server.js';
+import { buildApp } from '../apps/api/src/application.js';
 import { prisma } from '@school-saas/db';
-import { closeNotificationServices } from '../apps/api/src/services/notifications.js';
 
 interface LatencyStats {
   totalRequests: number;
@@ -140,7 +139,6 @@ async function runLoadBenchmark() {
 
   console.log('ALL LOAD & STRESS SLA THRESHOLDS VERIFIED AND PASSED!\n');
 
-  await closeNotificationServices();
   await app.close();
 }
 

@@ -20,7 +20,7 @@ export async function parentRoutes(fastify: FastifyInstance) {
       const guardianUserId = request.userPayload!.userId;
 
       // Query children linked to this guardian in this school
-      const guardianships = await prisma.studentGuardian.findMany({
+      const guardianships = await withTenantContext(schoolId, (tx) => tx.studentGuardian.findMany({
         where: {
           schoolId,
           guardianUserId,
@@ -28,7 +28,7 @@ export async function parentRoutes(fastify: FastifyInstance) {
         include: {
           student: true,
         },
-      });
+      }));
 
       const children = guardianships.map((g) => ({
         id: g.student.id,
@@ -58,8 +58,8 @@ export async function parentRoutes(fastify: FastifyInstance) {
       const schoolId = request.schoolContext!.id;
       const { studentId } = request.params as { studentId: string };
 
-      const invoices = await withTenantContext(schoolId, async () => {
-        return prisma.feeInvoice.findMany({
+      const invoices = await withTenantContext(schoolId, async (tx) => {
+        return tx.feeInvoice.findMany({
           where: { schoolId, studentId },
           orderBy: { dueDate: 'asc' },
           include: {
@@ -129,7 +129,7 @@ export async function parentRoutes(fastify: FastifyInstance) {
       const schoolId = request.schoolContext!.id;
       const { studentId } = request.params as { studentId: string };
 
-      const records = await prisma.attendanceRecord.findMany({
+      const records = await withTenantContext(schoolId, (tx) => tx.attendanceRecord.findMany({
         where: { schoolId, studentId },
         orderBy: { attendanceDate: 'desc' },
         take: 30,
@@ -138,7 +138,7 @@ export async function parentRoutes(fastify: FastifyInstance) {
           attendanceDate: true,
           status: true,
         },
-      });
+      }));
 
       const summary = {
         total: records.length,

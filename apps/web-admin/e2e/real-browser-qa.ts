@@ -5,9 +5,20 @@
 
 import { chromium, Browser, Page } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 
-const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const WINDOWS_CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME_PATH = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || (existsSync(WINDOWS_CHROME) ? WINDOWS_CHROME : undefined);
 const BASE_URL = 'http://localhost:3000';
+const API_BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:4000';
+
+async function dismissLoginNotifications(page: Page) {
+  const modal = page.locator('#login-notification-modal');
+  const appeared = await modal.waitFor({ state: 'visible', timeout: 1500 }).then(() => true).catch(() => false);
+  if (appeared) {
+    await modal.getByRole('button', { name: 'Continue' }).click();
+  }
+}
 
 async function runRealBrowserQa() {
   console.log('=================================================================');
@@ -15,7 +26,7 @@ async function runRealBrowserQa() {
   console.log('=================================================================');
 
   const browser: Browser = await chromium.launch({
-    executablePath: CHROME_PATH,
+    ...(CHROME_PATH ? { executablePath: CHROME_PATH } : {}),
     headless: true, // Run headless for CI verification
   });
 
@@ -33,6 +44,7 @@ async function runRealBrowserQa() {
       consoleErrors.push(msg.text());
     }
   });
+
   page.on('pageerror', (err) => console.log(`  [PAGE ERROR]: ${err.message}`));
   page.on('requestfailed', (req) => console.log(`  [REQUEST FAILED]: ${req.url()} (${req.failure()?.errorText})`));
 
@@ -66,6 +78,7 @@ async function runRealBrowserQa() {
 
     // Wait for redirect to saas-admin
     await page.waitForURL('**/saas-admin', { timeout: 10000 });
+    await dismissLoginNotifications(page);
     console.log('  ✓ Super Admin redirected to /saas-admin.');
 
     // Check school table rendered
@@ -86,7 +99,31 @@ async function runRealBrowserQa() {
     await page.click('button[type="submit"]');
 
     await page.waitForURL('**/admin/dashboard', { timeout: 10000 });
+    await dismissLoginNotifications(page);
     console.log('  ✓ School Administrator redirected to /admin/dashboard.');
+
+    // Exercise theme persistence and the dashboard layout at desktop, tablet,
+    // and mobile widths. This is a smoke check for horizontal page overflow.
+    await page.waitForSelector('#theme-toggle-btn', { timeout: 8000 });
+    const themeToggle = page.locator('#theme-toggle-btn');
+    const initiallyDark = await page.evaluate(() => document.documentElement.classList.contains('dark'));
+    await themeToggle.click();
+    const darkThemeApplied = await page.evaluate(() => document.documentElement.classList.contains('dark'));
+    assert.notEqual(darkThemeApplied, initiallyDark, 'Theme toggle should change the active theme');
+    assert.equal(await page.evaluate(() => localStorage.getItem('school_saas_theme')), darkThemeApplied ? 'dark' : 'light');
+    for (const viewport of [{ width: 1024, height: 768 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(100);
+      const widths = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        content: document.documentElement.scrollWidth,
+      }));
+      assert.ok(widths.content <= widths.viewport + 1, `Dashboard overflows at ${viewport.width}px: ${JSON.stringify(widths)}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await themeToggle.click();
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), initiallyDark);
+    console.log('  ✓ Theme toggle persists and dashboard fits desktop, tablet, and mobile viewports.');
 
     // Verify dashboard metrics
     await page.waitForSelector('text=Enrolled Students', { timeout: 8000 });
@@ -108,17 +145,58 @@ async function runRealBrowserQa() {
     await page.waitForURL('**/admin/students/import', { timeout: 8000 });
     console.log('  ✓ Navigated to /admin/students/import.');
 
-    // Click template button
-    await page.click('button:has-text("Insert Header Template")');
+    // Insert the page's editable header sample
+    await page.click('button:has-text("Insert Header Sample")');
     const textareaVal = await page.inputValue('textarea');
-    assert.ok(textareaVal.includes('admissionNo,fullName,classSection'), 'Template should be inserted');
-    console.log('  ✓ CSV Header Template inserted into editor.');
+    assert.ok(textareaVal.includes('admissionNo,fullName,classSection'), 'Header sample should be inserted');
+    console.log('  ✓ CSV Header Sample inserted into editor.');
 
     // Navigate to Staff Directory
     await page.click('text=Staff Management');
     await page.waitForURL('**/admin/staff', { timeout: 8000 });
     await page.waitForSelector('text=Faculty & Staff Administration', { timeout: 8000 });
     console.log('  ✓ Staff Directory loaded.');
+
+    // Exercise a tenant-protected academic-year/fee-structure route that uses
+    // direct Prisma calls and relies on request-level RLS context.
+    await page.goto(`${BASE_URL}/finance/structures`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('text=Fee Schedules & Invoicing Engine', { timeout: 8000 });
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('select option')).some((option) => option.textContent?.includes('2026-2027 (Active)')),
+      { timeout: 8000 }
+    );
+    console.log('  ✓ Fee schedules and active academic year loaded under the restricted runtime role.');
+
+    const apiLogin = async (email: string) => {
+      const response = await fetch(`${API_BASE_URL}/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password: 'QAPassword@2026!' }),
+      });
+      assert.equal(response.status, 200, `QA login should succeed for ${email}`);
+      return (await response.json() as { accessToken: string }).accessToken;
+    };
+    const [schoolAToken, schoolBToken] = await Promise.all([
+      apiLogin('qa.admin.01@example.com'),
+      apiLogin('qa.admin.02@example.com'),
+    ]);
+    const [schoolAResponse, schoolBResponse] = await Promise.all([
+      fetch(`${API_BASE_URL}/v1/school/students`, { headers: { authorization: `Bearer ${schoolAToken}` } }),
+      fetch(`${API_BASE_URL}/v1/school/students`, { headers: { authorization: `Bearer ${schoolBToken}` } }),
+    ]);
+    assert.equal(schoolAResponse.status, 200);
+    assert.equal(schoolBResponse.status, 200);
+    const [schoolAData, schoolBData] = await Promise.all([
+      schoolAResponse.json() as Promise<{ students: Array<{ fullName: string }> }>,
+      schoolBResponse.json() as Promise<{ students: Array<{ fullName: string }> }>,
+    ]);
+    const schoolANames = schoolAData.students.map((student) => student.fullName);
+    const schoolBNames = schoolBData.students.map((student) => student.fullName);
+    assert.ok(schoolANames.some((name) => name.includes('QA Student A1')));
+    assert.ok(!schoolANames.some((name) => name.includes('QA Student B1')));
+    assert.ok(schoolBNames.some((name) => name.includes('QA Student B1')));
+    assert.ok(!schoolBNames.some((name) => name.includes('QA Student A1')));
+    console.log('  ✓ Concurrent app-role student queries remain isolated between two schools.');
 
     await page.click('button:has-text("Logout")');
     await page.waitForURL('**/login', { timeout: 8000 });
@@ -132,6 +210,7 @@ async function runRealBrowserQa() {
     await page.click('button[type="submit"]');
 
     await page.waitForURL('**/teacher/attendance', { timeout: 10000 });
+    await dismissLoginNotifications(page);
     console.log('  ✓ Teacher auto-routed to /teacher/attendance.');
 
     // Mark roll call
@@ -147,6 +226,7 @@ async function runRealBrowserQa() {
     await page.click('text=Exam Marks Grid');
     await page.waitForURL('**/teacher/marks', { timeout: 8000 });
     await page.waitForSelector('text=Exam Marks & Grading Entry', { timeout: 8000 });
+    await page.waitForSelector('text=QA Student A1', { timeout: 8000 });
     console.log('  ✓ Exam marks spreadsheet loaded.');
 
     await page.click('button:has-text("Logout")');
@@ -161,6 +241,7 @@ async function runRealBrowserQa() {
     await page.click('button[type="submit"]');
 
     await page.waitForURL('**/finance/cashier', { timeout: 10000 });
+    await dismissLoginNotifications(page);
     console.log('  ✓ Accountant auto-routed to /finance/cashier.');
 
     // Verify empty state
@@ -194,6 +275,7 @@ async function runRealBrowserQa() {
     await page.click('button[type="submit"]');
 
     await page.waitForURL('**/portal/children', { timeout: 10000 });
+    await dismissLoginNotifications(page);
     console.log('  ✓ Parent auto-routed to /portal/children.');
 
     // Verify siblings
@@ -202,7 +284,7 @@ async function runRealBrowserQa() {
     console.log('  ✓ Both enrolled siblings displayed in multi-child switcher.');
 
     // Click report card
-    await page.click('button:has-text("View CBSE Report Card")');
+    await page.click('button:has-text("Open Official CBSE Report Card")');
     await page.waitForURL('**/portal/report-card**', { timeout: 8000 });
     await page.waitForSelector('text=CBSE Official Student Report Card', { timeout: 8000 });
     console.log('  ✓ Official CBSE Report Card rendered with scholastic grading scale.');
@@ -244,7 +326,13 @@ async function runRealBrowserQa() {
   }
 }
 
-runRealBrowserQa().catch((err) => {
-  console.error('\n[BROWSER QA FAILED]:', err);
-  process.exit(1);
-});
+runRealBrowserQa().then(
+  () => {
+    console.log('BROWSER_QA_RESULT=PASS');
+    process.exitCode = 0;
+  },
+  (err) => {
+    console.error('\n[BROWSER QA FAILED]:', err);
+    process.exitCode = 1;
+  }
+);

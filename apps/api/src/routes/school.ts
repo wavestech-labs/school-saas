@@ -62,38 +62,25 @@ export async function schoolRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const schoolId = request.schoolContext!.id;
 
-      const [studentCount, staffCount, invoiceAgg] = await Promise.all([
-        prisma.student.count({ where: { schoolId, status: 'ACTIVE' } }),
-        prisma.schoolMembership.count({
-          where: {
-            schoolId,
-            isActive: true,
-            role: {
-              in: [
-                SchoolRole.TEACHER,
-                SchoolRole.CLASS_TEACHER,
-                SchoolRole.SCHOOL_ADMIN,
-                SchoolRole.PRINCIPAL,
-                SchoolRole.VICE_PRINCIPAL,
-                SchoolRole.ACCOUNTANT,
-              ],
-            },
-          },
-        }),
-        prisma.feeInvoice.aggregate({
-          where: { schoolId, status: { not: 'CANCELLED' } },
-          _sum: { totalPaise: true, paidPaise: true },
-          _count: { id: true },
-        }),
-      ]);
-
       const todayDate = await getSchoolTodayDate(schoolId);
-      const todayAttendance = await prisma.attendanceRecord.count({
-        where: {
-          schoolId,
-          attendanceDate: todayDate,
-          status: 'PRESENT',
-        },
+      const { studentCount, staffCount, invoiceAgg, todayAttendance } = await withTenantContext(schoolId, async (tx) => {
+        const [studentCount, staffCount, invoiceAgg, todayAttendance] = await Promise.all([
+          tx.student.count({ where: { schoolId, status: 'ACTIVE' } }),
+          tx.schoolMembership.count({
+            where: {
+              schoolId,
+              isActive: true,
+              role: { in: [SchoolRole.TEACHER, SchoolRole.CLASS_TEACHER, SchoolRole.SCHOOL_ADMIN, SchoolRole.PRINCIPAL, SchoolRole.VICE_PRINCIPAL, SchoolRole.ACCOUNTANT] },
+            },
+          }),
+          tx.feeInvoice.aggregate({
+            where: { schoolId, status: { not: 'CANCELLED' } },
+            _sum: { totalPaise: true, paidPaise: true },
+            _count: { id: true },
+          }),
+          tx.attendanceRecord.count({ where: { schoolId, attendanceDate: todayDate, status: 'PRESENT' } }),
+        ]);
+        return { studentCount, staffCount, invoiceAgg, todayAttendance };
       });
 
       const totalCollectionPaise = invoiceAgg._sum.paidPaise || BigInt(0);
@@ -157,7 +144,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         ];
       }
 
-      const students = await prisma.student.findMany({
+      const students = await withTenantContext(schoolId, (tx) => tx.student.findMany({
         where,
         take: parseInt(limit, 10),
         orderBy: [{ classSection: 'asc' }, { admissionNo: 'asc' }],
@@ -173,7 +160,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
           status: true,
           createdAt: true,
         },
-      });
+      }));
 
       return reply.send({ students });
     }
@@ -851,10 +838,10 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       const existingDbSet = new Set(existingStudents.map((s) => s.admissionNo.toLowerCase().trim()));
 
       // Query configured classes and sections
-      const schoolClasses = await prisma.schoolClass.findMany({
+      const schoolClasses = await withTenantContext(schoolId, (tx) => tx.schoolClass.findMany({
         where: { schoolId },
         include: { sections: true },
-      });
+      }));
 
       const seenInPayload = new Set<string>();
       let autoSeqCount = existingStudents.length + 1;
@@ -991,10 +978,10 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         where: { schoolId, isCurrent: true },
       });
 
-      const schoolClasses = await prisma.schoolClass.findMany({
+      const schoolClasses = await withTenantContext(schoolId, (tx) => tx.schoolClass.findMany({
         where: { schoolId },
         include: { sections: true },
-      });
+      }));
 
       const created = await withTenantContext(schoolId, async (tx) => {
         const results = [];
@@ -2325,7 +2312,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       const schoolId = request.schoolContext!.id;
 
       // 1. Fetch relational SchoolClass records with sections
-      const schoolClasses = await prisma.schoolClass.findMany({
+      const schoolClasses = await withTenantContext(schoolId, (tx) => tx.schoolClass.findMany({
         where: { schoolId },
         include: {
           sections: {
@@ -2339,7 +2326,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
           },
         },
         orderBy: [{ numericOrder: 'asc' }, { name: 'asc' }],
-      });
+      }));
 
       // 2. Backward compatibility: If no relational classes exist yet, scan students table
       let rawClassSections: string[] = [];
@@ -2348,12 +2335,12 @@ export async function schoolRoutes(fastify: FastifyInstance) {
           c.sections.length > 0 ? c.sections.map((s) => `${c.name} - ${s.name}`) : [c.name]
         );
       } else {
-        const studentRecords = await prisma.student.findMany({
+        const studentRecords = await withTenantContext(schoolId, (tx) => tx.student.findMany({
           where: { schoolId },
           select: { classSection: true },
           distinct: ['classSection'],
           orderBy: { classSection: 'asc' },
-        });
+        }));
         rawClassSections = studentRecords.map((r) => r.classSection).filter(Boolean);
       }
 
@@ -2856,56 +2843,57 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       const schoolId = request.schoolContext!.id;
       const { admissionNo } = request.params as { admissionNo: string };
 
-      const student = await prisma.student.findFirst({
-        where: { schoolId, admissionNo: admissionNo.trim() },
-        include: {
-          guardians: {
-            include: {
-              guardian: { select: { id: true, email: true } },
+      const cashierData = await withTenantContext(schoolId, async (tx) => {
+        const student = await tx.student.findFirst({
+          where: { schoolId, admissionNo: admissionNo.trim() },
+          include: {
+            guardians: {
+              include: {
+                guardian: { select: { id: true, email: true } },
+              },
             },
           },
-        },
+        });
+
+        if (!student) return { student: null, siblingCount: 0, invoices: [], concession: null };
+
+        const guardianUserIds = student.guardians
+          .map((g) => g.guardianUserId)
+          .filter((id): id is string => Boolean(id));
+        let siblingCount = 0;
+        if (guardianUserIds.length > 0) {
+          const siblingLinks = await tx.studentGuardian.findMany({
+            where: {
+              schoolId,
+              guardianUserId: { in: guardianUserIds },
+              studentId: { not: student.id },
+              student: { status: 'ACTIVE' },
+            },
+            select: { studentId: true },
+            distinct: ['studentId'],
+          });
+          siblingCount = siblingLinks.length;
+        }
+
+        const invoices = await tx.feeInvoice.findMany({
+          where: { schoolId, studentId: student.id, status: { not: 'CANCELLED' } },
+          orderBy: { dueDate: 'asc' },
+        });
+        const tuitionStructures = await tx.feeStructure.findMany({
+          where: { schoolId, classId: student.classId || undefined },
+          include: { feeHead: true },
+        });
+        const tuitionTotal = tuitionStructures
+          .filter((structure) => structure.feeHead.category === 'TUITION')
+          .reduce((sum, structure) => sum + structure.amountPaise, BigInt(0));
+        const concession = calculateSiblingConcession(siblingCount, tuitionTotal || BigInt(100000));
+        return { student, siblingCount, invoices, concession };
       });
 
-      if (!student) {
+      const { student, siblingCount, invoices, concession } = cashierData;
+      if (!student || !concession) {
         return reply.status(404).send({ error: 'STUDENT_NOT_FOUND', message: 'Student admission number not found' });
       }
-
-      // Check siblings via shared guardians (count DISTINCT other active students sharing a guardian)
-      const guardianUserIds = student.guardians
-        .map((g) => g.guardianUserId)
-        .filter((id): id is string => Boolean(id));
-      let siblingCount = 0;
-      if (guardianUserIds.length > 0) {
-        const siblingLinks = await prisma.studentGuardian.findMany({
-          where: {
-            schoolId,
-            guardianUserId: { in: guardianUserIds },
-            studentId: { not: student.id },
-            student: { status: 'ACTIVE' },
-          },
-          select: { studentId: true },
-          distinct: ['studentId'],
-        });
-        siblingCount = siblingLinks.length;
-      }
-
-      // Invoices (exclude cancelled)
-      const invoices = await prisma.feeInvoice.findMany({
-        where: { schoolId, studentId: student.id, status: { not: 'CANCELLED' } },
-        orderBy: { dueDate: 'asc' },
-      });
-
-      // Sibling rank: 0 = first/only child (no discount), 1 = 2nd child (15%), 2+ = 3rd+ (25%)
-      const siblingRank = siblingCount; // siblingCount = number of OTHER siblings, so 1 sibling = 2nd child
-      const tuitionStructures = await prisma.feeStructure.findMany({
-        where: { schoolId, classId: student.classId || undefined },
-        include: { feeHead: true },
-      });
-      const tuitionTotal = tuitionStructures
-        .filter((s) => s.feeHead.category === 'TUITION')
-        .reduce((sum, s) => sum + s.amountPaise, BigInt(0));
-      const concession = calculateSiblingConcession(siblingRank, tuitionTotal || BigInt(100000));
 
       return reply.send({
         student: {
@@ -2974,9 +2962,9 @@ export async function schoolRoutes(fastify: FastifyInstance) {
 
       // Idempotency: if key provided, check for existing payment with same key
       if (body.idempotencyKey) {
-        const existingPayment = await prisma.feePayment.findFirst({
+        const existingPayment = await withTenantContext(schoolId, (tx) => tx.feePayment.findFirst({
           where: { schoolId, remarks: `IDEMPOTENCY:${body.idempotencyKey}` },
-        });
+        }));
         if (existingPayment) {
           return reply.send({
             invoice: { id: body.invoiceId },
@@ -2994,10 +2982,10 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       }
 
       // Pre-flight: validate invoice state before entering transaction
-      const invoiceCheck = await prisma.feeInvoice.findFirst({
+      const invoiceCheck = await withTenantContext(schoolId, (tx) => tx.feeInvoice.findFirst({
         where: { id: body.invoiceId, schoolId },
         include: { student: true },
-      });
+      }));
 
       if (!invoiceCheck) {
         return reply.status(404).send({ error: 'INVOICE_NOT_FOUND', message: 'Invoice not found in this school' });

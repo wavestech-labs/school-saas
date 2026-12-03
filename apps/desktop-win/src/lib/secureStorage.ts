@@ -1,61 +1,64 @@
-/**
- * Windows DPAPI Secure Storage Abstraction
- * Enforces Rule 1: Encrypted auth/refresh tokens in OS secure storage (Windows DPAPI in Tauri 2).
- * In-memory fallback during dev/browser execution.
- */
+/** Windows DPAPI-protected access-token storage with memory-only browser fallback. */
 
 let inMemoryToken: string | null = null;
+let inMemoryRefreshToken: string | null = null;
+const STORAGE_KEY = 'school_saas_dpapi_access_token';
+const LEGACY_STORAGE_KEY = 'dpapi_token';
 
-export async function saveAuthTokenSecure(token: string): Promise<void> {
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+}
+
+export async function saveAuthTokenSecure(token: string, refreshToken?: string | null): Promise<void> {
+  if (!token) throw new Error('Cannot persist an empty access token.');
+  const tokenPair = JSON.stringify({ accessToken: token, refreshToken: refreshToken ?? inMemoryRefreshToken });
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const encrypted = await invoke<string>('encrypt_token_dpapi', { token: tokenPair });
+    sessionStorage.setItem(STORAGE_KEY, encrypted);
+    sessionStorage.removeItem(LEGACY_STORAGE_KEY);
+  }
   inMemoryToken = token;
+  if (refreshToken !== undefined) inMemoryRefreshToken = refreshToken;
+}
 
-  // Check if running in Tauri 2 environment
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
-    try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      const encrypted = await invoke<string>('encrypt_token_dpapi', { token });
-      sessionStorage.setItem('dpapi_token', encrypted);
-      return;
-    } catch (err) {
-      console.warn('Tauri DPAPI invoke unavailable, using memory store:', err);
-    }
-  }
+export async function getAuthTokensSecure(): Promise<{ accessToken: string; refreshToken: string | null } | null> {
+  if (inMemoryToken) return { accessToken: inMemoryToken, refreshToken: inMemoryRefreshToken };
+  if (!isTauriRuntime()) return null;
 
-  if (typeof window !== 'undefined') {
-    sessionStorage.setItem('token', token);
+  let encrypted = sessionStorage.getItem(STORAGE_KEY);
+  const legacy = !encrypted ? sessionStorage.getItem(LEGACY_STORAGE_KEY) : null;
+  encrypted ||= legacy;
+  if (!encrypted) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  const token = await invoke<string>('decrypt_token_dpapi', { encryptedToken: encrypted });
+  let pair: { accessToken: string; refreshToken?: string | null };
+  try {
+    pair = JSON.parse(token) as { accessToken: string; refreshToken?: string | null };
+  } catch {
+    // One-time migration from the old DPAPI encrypted access-token value.
+    pair = { accessToken: token, refreshToken: null };
   }
+  if (!pair.accessToken) throw new Error('Stored authentication data is invalid.');
+  inMemoryToken = pair.accessToken;
+  inMemoryRefreshToken = pair.refreshToken || null;
+  if (legacy) await saveAuthTokenSecure(pair.accessToken, pair.refreshToken || null);
+  return { accessToken: pair.accessToken, refreshToken: pair.refreshToken || null };
 }
 
 export async function getAuthTokenSecure(): Promise<string | null> {
-  if (inMemoryToken) return inMemoryToken;
+  return (await getAuthTokensSecure())?.accessToken || null;
+}
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
-    try {
-      const encrypted = sessionStorage.getItem('dpapi_token');
-      if (encrypted) {
-        const { invoke } = await import('@tauri-apps/api/core');
-        const decrypted = await invoke<string>('decrypt_token_dpapi', { encryptedToken: encrypted });
-        inMemoryToken = decrypted;
-        return decrypted;
-      }
-    } catch (err) {
-      console.warn('Tauri DPAPI decryption failed:', err);
-    }
-  }
-
-  if (typeof window !== 'undefined') {
-    inMemoryToken = sessionStorage.getItem('token');
-  }
-
-  return inMemoryToken;
+export async function getRefreshTokenSecure(): Promise<string | null> {
+  return (await getAuthTokensSecure())?.refreshToken || null;
 }
 
 export async function clearAuthTokenSecure(): Promise<void> {
   inMemoryToken = null;
+  inMemoryRefreshToken = null;
   if (typeof window !== 'undefined') {
-    sessionStorage.removeItem('token');
-    sessionStorage.removeItem('dpapi_token');
+    sessionStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(LEGACY_STORAGE_KEY);
   }
 }

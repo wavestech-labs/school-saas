@@ -71,12 +71,10 @@ export function OnlineGuardProvider({
     unlock: () => manager.unlock(),
   };
 
-  const isLoginRoute = typeof window !== 'undefined' && window.location.pathname === '/login';
-
   return (
     <OnlineGuardContext.Provider value={value}>
       {children}
-      {showOverlay && !isLoginRoute && state.status === 'LOCKED' && (
+      {showOverlay && state.status === 'LOCKED' && (
         <LockOverlay
           reason={state.reason || 'Connection lost or session unverified'}
           connectionState={state.connectionState}

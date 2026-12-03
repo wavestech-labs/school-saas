@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { OnlineGuardManager, OnlineGuardProvider } from '@school-saas/online-guard';
 import { LoginScreen } from './components/LoginScreen.js';
@@ -25,16 +25,30 @@ export function App() {
       })
   );
 
+  const [user, setUser] = useState<UserState | null>(null);
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(null);
+  const sessionExpected = useRef(false);
+
   const [guardManager] = useState(() => {
     return new OnlineGuardManager({
       heartbeatIntervalMs: 15000,
       verifySessionFn: async () => {
-        const token = await getAuthTokenSecure();
-        if (!token) return true;
+        let token: string | null = null;
         try {
+          token = await getAuthTokenSecure();
+          if (!token) return !sessionExpected.current;
           const res = await fetchWithDesktopAuth<{ valid: boolean }>('/v1/session/verify');
           return res.valid;
         } catch {
+          let tokenStillAvailable = false;
+          try { tokenStillAvailable = Boolean(await getAuthTokenSecure()); } catch { tokenStillAvailable = false; }
+          if (sessionExpected.current && !tokenStillAvailable) {
+            sessionExpected.current = false;
+            setUser(null);
+            setSelectedSchoolId(null);
+            setActiveSchoolId(null);
+            queryClient.clear();
+          }
           return false;
         }
       },
@@ -44,14 +58,55 @@ export function App() {
     });
   });
 
-  const [user, setUser] = useState<UserState | null>(null);
-  const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    const restoreSession = async () => {
+      try {
+        const token = await getAuthTokenSecure();
+        if (!token) return;
+        sessionExpected.current = true;
+        const session = await fetchWithDesktopAuth<{
+          valid: boolean;
+          user: { id: string; email: string; isSaasAdmin: boolean };
+          memberships: Array<{ schoolId: string; schoolName: string; role: string }>;
+        }>('/v1/session/verify');
+        if (!session.valid) throw new Error('Session expired');
+        const restoredUser: UserState = { ...session.user, memberships: session.memberships };
+        if (active) {
+          setUser(restoredUser);
+          if (restoredUser.memberships.length === 1) {
+            setSelectedSchoolId(restoredUser.memberships[0].schoolId);
+            setActiveSchoolId(restoredUser.memberships[0].schoolId);
+          }
+        }
+        await guardManager.verifyNow();
+      } catch {
+        sessionExpected.current = false;
+        await clearAuthTokenSecure();
+        setActiveSchoolId(null);
+        queryClient.clear();
+      }
+    };
+    void restoreSession();
+    return () => { active = false; };
+  }, [guardManager, queryClient]);
 
-  const handleLoginSuccess = (loggedInUser: UserState) => {
-    setUser(loggedInUser);
-    if (loggedInUser.memberships.length === 1) {
-      setSelectedSchoolId(loggedInUser.memberships[0].schoolId);
-      setActiveSchoolId(loggedInUser.memberships[0].schoolId);
+  const handleLoginSuccess = async (loggedInUser: UserState) => {
+    sessionExpected.current = true;
+    try {
+      const session = await fetchWithDesktopAuth<{ valid: boolean }>('/v1/session/verify');
+      if (!session.valid) throw new Error('Session verification failed. Please sign in again.');
+      if (loggedInUser.memberships.length === 1) {
+        setSelectedSchoolId(loggedInUser.memberships[0].schoolId);
+        setActiveSchoolId(loggedInUser.memberships[0].schoolId);
+      }
+      if (!(await guardManager.verifyNow())) throw new Error('Could not verify your session with the school server.');
+      setUser(loggedInUser);
+    } catch (error) {
+      sessionExpected.current = false;
+      await clearAuthTokenSecure();
+      setActiveSchoolId(null);
+      throw error;
     }
   };
 
@@ -66,6 +121,7 @@ export function App() {
     } catch {
       // ignore
     } finally {
+      sessionExpected.current = false;
       await clearAuthTokenSecure();
       setUser(null);
       setSelectedSchoolId(null);

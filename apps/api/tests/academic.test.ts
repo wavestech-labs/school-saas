@@ -8,8 +8,7 @@ import {
   calculateTermWeightedResult,
   calculateSiblingConcession,
 } from '@school-saas/contracts';
-import { buildApp } from '../src/server.js';
-import { closeNotificationServices, startNotificationWorker } from '../src/services/notifications.js';
+import { buildApp } from '../src/application.js';
 
 let app: FastifyInstance;
 
@@ -17,10 +16,7 @@ test('Phase 5 — Indian School Modules & Compliance Verification', async (t) =>
   await prisma.$connect();
   app = await buildApp();
   await app.ready();
-  startNotificationWorker();
-
   t.after(async () => {
-    await closeNotificationServices();
     await app.close();
   });
 
@@ -107,6 +103,7 @@ test('Phase 5 — Indian School Modules & Compliance Verification', async (t) =>
     payload: { email: 'parent@school-a.com', password: 'Password@123', schoolId: schoolA.id },
   });
   const parentAToken = parentARes.json().accessToken;
+  const parentA = await prisma.user.findUniqueOrThrow({ where: { email: 'parent@school-a.com' } });
 
   // Setup test academic term, subject, and assessment in School A
   let term1Id: string;
@@ -263,8 +260,37 @@ test('Phase 5 — Indian School Modules & Compliance Verification', async (t) =>
     assert.ok(auditRecord, 'Audit log entry must be created');
   });
 
-  await t.test('9. BullMQ Push Notification Queue & Delivery Processing', async () => {
+  await t.test('9. Durable in-app notification dispatch and explicit SMS unavailability', async () => {
     const res = await app.inject({
+      method: 'POST',
+      url: '/v1/academics/notifications/dispatch',
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: {
+        type: 'ATTENDANCE_ABSENT',
+        recipientUserId: parentA.id,
+        title: 'Daily Attendance Alert',
+        body: 'Your ward was marked ABSENT today.',
+      },
+    });
+
+    assert.equal(res.statusCode, 201);
+    const body = res.json();
+    assert.equal(body.success, true);
+    assert.equal(body.channel, 'in_app');
+    const stored = await prisma.notification.findUniqueOrThrow({ where: { id: body.notificationId } });
+    assert.equal(stored.schoolId, schoolA.id);
+    assert.equal(stored.recipientUserId, parentA.id);
+    assert.equal(stored.notificationType, 'ATTENDANCE_ABSENT');
+
+    const parentFeed = await app.inject({
+      method: 'GET',
+      url: '/v1/school/notifications',
+      headers: { authorization: `Bearer ${parentAToken}` },
+    });
+    assert.equal(parentFeed.statusCode, 200);
+    assert.ok(parentFeed.json().notifications.some((notification: { id: string }) => notification.id === stored.id));
+
+    const sms = await app.inject({
       method: 'POST',
       url: '/v1/academics/notifications/dispatch',
       headers: { authorization: `Bearer ${teacherToken}` },
@@ -275,10 +301,7 @@ test('Phase 5 — Indian School Modules & Compliance Verification', async (t) =>
         body: 'Your ward was marked ABSENT today.',
       },
     });
-
-    assert.equal(res.statusCode, 202);
-    const body = res.json();
-    assert.equal(body.success, true);
-    assert.ok(body.jobId);
+    assert.equal(sms.statusCode, 503);
+    assert.equal(sms.json().error, 'EXTERNAL_NOTIFICATION_UNAVAILABLE');
   });
 });

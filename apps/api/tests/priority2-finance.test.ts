@@ -15,8 +15,9 @@
  */
 
 import assert from 'node:assert/strict';
+import { buildApp } from '../src/application.js';
 
-const BASE = 'http://127.0.0.1:4000';
+let BASE = '';
 
 async function req(
   path: string,
@@ -34,6 +35,10 @@ async function req(
 }
 
 async function runPriority2FinanceVerification() {
+  const app = await buildApp();
+  BASE = await app.listen({ port: 0, host: '127.0.0.1' });
+
+  try {
   console.log('\n========================================================================');
   console.log(' PRIORITY 2 VERIFICATION: FINANCE & CASHIER ACCOUNTING INTEGRITY');
   console.log('========================================================================\n');
@@ -44,7 +49,7 @@ async function runPriority2FinanceVerification() {
   // 0. SaaS Admin login
   const saasLogin = await req('/v1/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'admin@schoolsaas.com', password: 'SuperAdmin@2026!' }),
+    body: JSON.stringify({ email: 'admin@saas.local', password: 'Password@123' }),
   });
   assert.equal(saasLogin.status, 200);
   const saasToken = saasLogin.json.accessToken;
@@ -54,8 +59,8 @@ async function runPriority2FinanceVerification() {
   const schoolRes = await req('/v1/admin/schools', {
     method: 'POST',
     body: JSON.stringify({
-      schoolName: `Finance Academy ${ts}`,
-      ownerName: 'Finance Owner',
+      code: `finance-${ts}`,
+      name: `Finance Academy ${ts}`,
       ownerEmail,
       ownerPassword: commonPass,
     }),
@@ -74,7 +79,9 @@ async function runPriority2FinanceVerification() {
   // Create academic year
   const yearRes = await req('/v1/school/academic-years', {
     method: 'POST',
-    body: JSON.stringify({ name: `2025-2026-${ts}`, isCurrent: true }),
+    // School provisioning creates the current year. Add a historical year so
+    // the single-current-year constraint remains intact.
+    body: JSON.stringify({ name: `2025-2026-${ts}`, isCurrent: false }),
   }, ownerToken, schoolId);
   assert.equal(yearRes.status, 201);
 
@@ -105,7 +112,8 @@ async function runPriority2FinanceVerification() {
       frequency: 'MONTHLY',
     }),
   }, ownerToken, schoolId);
-  assert.equal(feeStructRes.status, 201);
+  // Fee structures use an upsert endpoint, so both create and update return 200.
+  assert.equal(feeStructRes.status, 200);
 
   // Admit 2 students (siblings sharing guardian email)
   const guardianEmail = `parent.fin.${ts}@test.edu`;
@@ -167,8 +175,8 @@ async function runPriority2FinanceVerification() {
   // Find invoices
   const invoiceList = await req('/v1/school/invoices?status=PENDING', {}, ownerToken, schoolId);
   assert.ok(invoiceList.json.invoices.length >= 2);
-  const inv1 = invoiceList.json.invoices.find((i: any) => i.studentId === student1Id);
-  const inv2 = invoiceList.json.invoices.find((i: any) => i.studentId === student2Id);
+  const inv1 = invoiceList.json.invoices.find((i: any) => i.student?.id === student1Id);
+  const inv2 = invoiceList.json.invoices.find((i: any) => i.student?.id === student2Id);
   assert.ok(inv1, 'Invoice for student 1 must exist');
   assert.ok(inv2, 'Invoice for student 2 must exist');
 
@@ -249,6 +257,9 @@ async function runPriority2FinanceVerification() {
   console.log('\n========================================================================');
   console.log(' ALL PRIORITY 2 FINANCE & CASHIER TESTS PASSED (100%)');
   console.log('========================================================================\n');
+  } finally {
+    await app.close();
+  }
 }
 
 runPriority2FinanceVerification().catch((err) => {

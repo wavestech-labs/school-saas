@@ -14,7 +14,9 @@ concurrency:
 env:
   NODE_VERSION: '22'
   PNPM_VERSION: '11.11.0'
-  DATABASE_URL: 'postgresql://postgres:postgrespassword@localhost:5432/school_saas?schema=public'
+  DATABASE_URL: 'postgresql://saas_migrator:migrator_secret_password@localhost:5432/school_saas?schema=public'
+  SEED_DATABASE_URL: 'postgresql://postgres:postgrespassword@localhost:5432/school_saas?schema=public'
+  TEST_DATABASE_URL: 'postgresql://postgres:postgrespassword@localhost:5432/school_saas?schema=public'
   APP_DATABASE_URL: 'postgresql://saas_app:app_runtime_password@localhost:5432/school_saas?schema=public'
   MIGRATOR_DATABASE_URL: 'postgresql://saas_migrator:migrator_secret_password@localhost:5432/school_saas?schema=public'
   REDIS_URL: 'redis://localhost:6379'
@@ -101,11 +103,11 @@ jobs:
       - name: Build Packages
         run: pnpm turbo build
 
-      - name: Push Prisma Schema to PostgreSQL
-        run: pnpm --filter @school-saas/db db:push
-
       - name: Apply Database Dual-Roles (saas_migrator & saas_app)
         run: PGPASSWORD=postgrespassword psql -h localhost -U postgres -d school_saas -f packages/db/scripts/setup-roles.sql
+
+      - name: Apply Reviewed Prisma Migrations as Restricted Migrator
+        run: pnpm --filter @school-saas/db db:deploy
 
       - name: Configure Row-Level Security (RLS) Policies
         run: PGPASSWORD=postgrespassword psql -h localhost -U postgres -d school_saas -f packages/db/scripts/setup-rls.sql
@@ -124,5 +126,33 @@ jobs:
       - name: Seed Database
         run: pnpm --filter @school-saas/db db:seed
 
+      - name: Install Chromium for Browser QA
+        run: pnpm --filter @school-saas/web-admin exec playwright install chromium
+
       - name: Execute Full Test Suite (RLS Isolation, API Auth, Contracts, Online-Guard)
-        run: pnpm turbo test
+        run: pnpm test
+
+      - name: Seed Isolated Browser QA Accounts
+        env:
+          DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5432/school_saas?schema=public
+        run: pnpm --filter @school-saas/api exec tsx ../../scripts/seed-qa-accounts.ts
+
+      - name: Run API and Web Browser Workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NODE_ENV=development HOST=127.0.0.1 PORT=4000 NEXT_PUBLIC_API_URL=http://127.0.0.1:4000
+          pnpm --filter @school-saas/api dev > /tmp/school-saas-api.log 2>&1 &
+          API_PID=$!
+          pnpm --filter @school-saas/web-admin dev -- --hostname 127.0.0.1 > /tmp/school-saas-web.log 2>&1 &
+          WEB_PID=$!
+          cleanup() { kill "$WEB_PID" "$API_PID" 2>/dev/null || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4000/health/ready >/dev/null && curl --fail --silent http://127.0.0.1:3000/login >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then cat /tmp/school-saas-api.log /tmp/school-saas-web.log; exit 1; fi
+            sleep 2
+          done
+          pnpm --filter @school-saas/web-admin exec tsx e2e/real-browser-qa.ts

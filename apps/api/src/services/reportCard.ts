@@ -5,7 +5,7 @@ import {
   CbseGradeResult,
   IcseGradeResult,
 } from '@school-saas/contracts';
-import { prisma } from '@school-saas/db';
+import { withTenantContext } from '@school-saas/db';
 
 export interface SubjectReport {
   code: string;
@@ -59,29 +59,29 @@ export async function generateStudentReportCard(
   studentId: string
 ): Promise<StudentReportCard | null> {
   // 1. Fetch student with school and academic year
-  const student = await prisma.student.findFirst({
-    where: { id: studentId, schoolId },
-    include: {
-      school: true,
-      studentMarks: {
-        include: {
-          assessment: {
-            include: {
-              subject: true,
-              term: true,
+  const { student, currentYear } = await withTenantContext(schoolId, async (tx) => {
+    const student = await tx.student.findFirst({
+      where: { id: studentId, schoolId },
+      include: {
+        school: true,
+        studentMarks: {
+          include: {
+            assessment: {
+              include: {
+                subject: true,
+                term: true,
+              },
             },
           },
         },
+        attendanceRecords: true,
       },
-      attendanceRecords: true,
-    },
+    });
+    const currentYear = await tx.academicYear.findFirst({ where: { schoolId, isCurrent: true } });
+    return { student, currentYear };
   });
 
   if (!student) return null;
-
-  const currentYear = await prisma.academicYear.findFirst({
-    where: { schoolId, isCurrent: true },
-  });
 
   // 2. Compute Attendance stats
   const totalDays = student.attendanceRecords.length;

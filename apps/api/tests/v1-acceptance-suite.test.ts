@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FastifyInstance } from 'fastify';
-import { prisma } from '@school-saas/db';
-import { buildApp } from '../src/server.js';
-import { closeNotificationServices, startNotificationWorker } from '../src/services/notifications.js';
+import { prisma, withTenantContext } from '@school-saas/db';
+import { buildApp } from '../src/application.js';
 
 let app: FastifyInstance;
 
@@ -11,10 +10,7 @@ test('V1 Core School ERP — 15-Point Acceptance & Quality Verification Suite', 
   await prisma.$connect();
   app = await buildApp();
   await app.ready();
-  startNotificationWorker();
-
   t.after(async () => {
-    await closeNotificationServices();
     await app.close();
   });
 
@@ -159,12 +155,30 @@ test('V1 Core School ERP — 15-Point Acceptance & Quality Verification Suite', 
   // TEST 6: Cashier Fee Collection & Audit Non-Repudiation
   // -------------------------------------------------------------
   await t.test('6. Cashier Payment: records integer paise and creates tamper-evident audit row', async () => {
-    // Find an unpaid/pending invoice
-    const invoice = await prisma.feeInvoice.findFirstOrThrow({
-      where: { schoolId: schoolA.id, status: { in: ['PENDING', 'PARTIALLY_PAID'] } },
+    // Use a dedicated active student and invoice so earlier tests cannot leave
+    // this cashier assertion dependent on whichever invoice findFirst returns.
+    const cashierStudent = await prisma.student.findFirstOrThrow({
+      where: { schoolId: schoolA.id, status: 'ACTIVE' },
     });
+    const currentYear = await prisma.academicYear.findFirstOrThrow({
+      where: { schoolId: schoolA.id, isCurrent: true },
+    });
+    const invoice = await withTenantContext(schoolA.id, (tx) =>
+      tx.feeInvoice.create({
+        data: {
+          schoolId: schoolA.id,
+          studentId: cashierStudent.id,
+          academicYearId: currentYear.id,
+          totalPaise: BigInt(100000),
+          paidPaise: BigInt(0),
+          dueDate: new Date('2026-12-31'),
+          status: 'PENDING',
+        },
+      })
+    );
 
-    const paymentPaise = '10000'; // Rs 100.00
+    assert.equal(invoice.status, 'PENDING');
+
     const res = await app.inject({
       method: 'POST',
       url: '/v1/school/cashier/collect',
@@ -174,7 +188,7 @@ test('V1 Core School ERP — 15-Point Acceptance & Quality Verification Suite', 
       },
       payload: {
         invoiceId: invoice.id,
-        amountPaise: paymentPaise,
+        amountPaise: '10000', // ₹100.00
         paymentMode: 'CASH',
         remarks: 'Test Cashier Receipt Collection',
       },
@@ -194,7 +208,7 @@ test('V1 Core School ERP — 15-Point Acceptance & Quality Verification Suite', 
       },
     });
     assert.ok(auditRow);
-    assert.equal((auditRow.details as any).amountPaise, paymentPaise);
+    assert.equal((auditRow.details as any).amountPaise, '10000');
   });
 
   // -------------------------------------------------------------
@@ -236,5 +250,38 @@ test('V1 Core School ERP — 15-Point Acceptance & Quality Verification Suite', 
     });
     // School B student does not exist in School A context -> 404
     assert.equal(res.statusCode, 404);
+  });
+
+  await t.test('9. Student Promotion: graduation updates roster and records promotion history', async () => {
+    const student = await prisma.student.findFirstOrThrow({
+      where: { schoolId: schoolA.id, admissionNo: 'A001' },
+    });
+    const currentYear = await prisma.academicYear.findFirstOrThrow({
+      where: { schoolId: schoolA.id, isCurrent: true },
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/school/students/promote',
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        'x-school-id': schoolA.id,
+      },
+      payload: {
+        studentIds: [student.id],
+        sourceClass: student.classSection,
+        targetClass: 'GRADUATED',
+        targetAcademicYearId: currentYear.id,
+      },
+    });
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json().promotedCount, 1);
+    const updated = await prisma.student.findUniqueOrThrow({ where: { id: student.id } });
+    assert.equal(updated.status, 'GRADUATED');
+    assert.equal(updated.classSection, 'GRADUATED');
+    const history = await prisma.studentPromotion.findFirst({
+      where: { schoolId: schoolA.id, studentId: student.id, promotionStatus: 'COMPLETED' },
+    });
+    assert.ok(history, 'Graduation must preserve promotion history');
   });
 });

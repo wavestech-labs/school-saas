@@ -14,6 +14,7 @@ const pool = new Pool({
 
 const migratorPool = new Pool({
   connectionString:
+    process.env.SEED_DATABASE_URL ||
     process.env.MIGRATOR_DATABASE_URL ||
     process.env.DATABASE_URL ||
     'postgresql://postgres:postgrespassword@localhost:5432/school_saas',
@@ -42,7 +43,9 @@ const ALL_TENANT_TABLES = [
   'fee_invoice_items',
   'fee_structures',
   'fee_payments',
+  'roles',
   'user_roles',
+  'notifications',
 ];
 
 test('Deep Security Penetration 1: Database-Level RLS & P0 Integrity Vectors (saas_app role)', async (t) => {
@@ -62,6 +65,12 @@ test('Deep Security Penetration 1: Database-Level RLS & P0 Integrity Vectors (sa
        ON CONFLICT (school_id, admission_no) DO NOTHING`,
       [schoolId, admNo, `${name} Student`]
     );
+    await migratorPool.query(
+      `INSERT INTO roles (id, school_id, role_name, role_code, role_scope, is_system_role, is_active, created_at)
+       VALUES (gen_random_uuid(), $1, $2, $3, 'SCHOOL', false, true, NOW())
+       ON CONFLICT (school_id, role_code) DO NOTHING`,
+      [schoolId, `${name} Test Role`, `RLS_${code.toUpperCase()}`]
+    );
     return { id: schoolId, code };
   };
 
@@ -76,8 +85,8 @@ test('Deep Security Penetration 1: Database-Level RLS & P0 Integrity Vectors (sa
     await migratorPool.end();
   });
 
-  // 1. Blind Unauthenticated Extraction on ALL 18 Tenant Tables
-  await t.test('1. Blind Query: 0 rows returned from all 18 tenant tables when tenant context is unset', async () => {
+  // 1. Blind Unauthenticated Extraction on ALL tenant tables
+  await t.test('1. Blind Query: 0 rows returned from all 25 tenant tables when tenant context is unset', async () => {
     for (const table of ALL_TENANT_TABLES) {
       const res = await client.query(`SELECT count(*) AS total FROM ${table}`);
       assert.equal(
@@ -101,6 +110,9 @@ test('Deep Security Penetration 1: Database-Level RLS & P0 Integrity Vectors (sa
 
     const paymentsRes = await client.query('SELECT * FROM fee_payments WHERE school_id = $1', [schoolB.id]);
     assert.equal(paymentsRes.rows.length, 0, 'RLS failed to block cross-tenant SELECT on fee_payments');
+
+    const rolesRes = await client.query('SELECT * FROM roles WHERE school_id = $1', [schoolB.id]);
+    assert.equal(rolesRes.rows.length, 0, 'RLS failed to block cross-tenant SELECT on roles');
 
     await client.query('COMMIT');
   });

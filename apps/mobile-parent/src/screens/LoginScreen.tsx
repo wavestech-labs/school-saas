@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { setParentAuthToken, setParentSchoolId } from '../lib/api.js';
+import { fetchParentApi, persistParentAuthToken, setParentSchoolId } from '../lib/api.js';
 
 interface LoginScreenProps {
-  onLoginSuccess: (user: { email: string; schoolId: string }) => void;
+  onLoginSuccess: (user: { email: string; schoolId: string }) => Promise<void>;
 }
 
 export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
-  const [email, setEmail] = useState('parent@school-a.com');
-  const [password, setPassword] = useState('Password@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,20 +17,19 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     setLoading(true);
 
     try {
-      const res = await fetch('http://10.0.2.2:4000/v1/auth/login', {
+      const data = await fetchParentApi<{
+        accessToken: string;
+        refreshToken: string;
+        user: { email: string; memberships: Array<{ schoolId: string; schoolName: string; role: string }> };
+      }>('/v1/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Login failed');
-
-      setParentAuthToken(data.accessToken);
+      await persistParentAuthToken(data.accessToken, data.refreshToken);
       const targetSchoolId = data.user.memberships[0]?.schoolId || '';
       setParentSchoolId(targetSchoolId);
 
-      onLoginSuccess({
+      await onLoginSuccess({
         email: data.user.email,
         schoolId: targetSchoolId,
       });
@@ -56,6 +55,7 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           onChangeText={setEmail}
           autoCapitalize="none"
           keyboardType="email-address"
+          placeholder="parent@school.edu"
         />
 
         <Text style={styles.label}>Password</Text>

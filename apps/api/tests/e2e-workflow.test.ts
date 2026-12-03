@@ -4,8 +4,7 @@ import bcrypt from 'bcryptjs';
 import { FastifyInstance } from 'fastify';
 import { prisma, withTenantContext } from '@school-saas/db';
 import { calculateSiblingConcession } from '@school-saas/contracts';
-import { buildApp } from '../src/server.js';
-import { closeNotificationServices, startNotificationWorker } from '../src/services/notifications.js';
+import { buildApp } from '../src/application.js';
 
 let app: FastifyInstance;
 
@@ -13,10 +12,7 @@ test('Deep Testing 7: Complete Multi-Persona End-to-End SaaS Workflow', async (t
   await prisma.$connect();
   app = await buildApp();
   await app.ready();
-  startNotificationWorker();
-
   t.after(async () => {
-    await closeNotificationServices();
     await app.close();
   });
 
@@ -94,8 +90,9 @@ test('Deep Testing 7: Complete Multi-Persona End-to-End SaaS Workflow', async (t
 
     // 2.3 Setup Academic Year and Students in Tenant Context
     await withTenantContext(newSchoolId, async (tx) => {
-      const year = await tx.academicYear.create({
-        data: { schoolId: newSchoolId, name: '2026-2027', isCurrent: true },
+      // School provisioning creates the current academic year already.
+      const year = await tx.academicYear.findFirstOrThrow({
+        where: { schoolId: newSchoolId, isCurrent: true },
       });
 
       const s1 = await tx.student.create({

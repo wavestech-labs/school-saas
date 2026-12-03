@@ -1,18 +1,23 @@
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? '/api' : 'http://localhost:4000');
 
 let inMemoryToken: string | null = null;
+let inMemoryRefreshToken: string | null = null;
 let activeSchoolId: string | null = null;
 let activeRole: string | null = null;
 let currentUser: Record<string, unknown> | null = null;
 
-export function setAuthToken(token: string | null) {
+export function setAuthToken(token: string | null, refreshToken?: string | null) {
   inMemoryToken = token;
+  if (refreshToken !== undefined) inMemoryRefreshToken = refreshToken;
   if (typeof window !== 'undefined') {
     if (token) {
       sessionStorage.setItem('token', token);
-      localStorage.setItem('token', token);
+      if (inMemoryRefreshToken) sessionStorage.setItem('refreshToken', inMemoryRefreshToken);
     } else {
       sessionStorage.removeItem('token');
+      sessionStorage.removeItem('refreshToken');
+      inMemoryRefreshToken = null;
+      // Remove credentials persisted by older builds.
       localStorage.removeItem('token');
     }
   }
@@ -21,7 +26,9 @@ export function setAuthToken(token: string | null) {
 export function getAuthToken(): string | null {
   if (inMemoryToken) return inMemoryToken;
   if (typeof window !== 'undefined') {
-    inMemoryToken = sessionStorage.getItem('token') || localStorage.getItem('token');
+    inMemoryToken = sessionStorage.getItem('token');
+    inMemoryRefreshToken = sessionStorage.getItem('refreshToken');
+    localStorage.removeItem('token');
   }
   return inMemoryToken;
 }
@@ -31,10 +38,8 @@ export function setActiveSchoolId(id: string | null) {
   if (typeof window !== 'undefined') {
     if (id) {
       sessionStorage.setItem('activeSchoolId', id);
-      localStorage.setItem('activeSchoolId', id);
     } else {
       sessionStorage.removeItem('activeSchoolId');
-      localStorage.removeItem('activeSchoolId');
     }
   }
 }
@@ -42,7 +47,8 @@ export function setActiveSchoolId(id: string | null) {
 export function getActiveSchoolId(): string | null {
   if (activeSchoolId) return activeSchoolId;
   if (typeof window !== 'undefined') {
-    activeSchoolId = sessionStorage.getItem('activeSchoolId') || localStorage.getItem('activeSchoolId');
+    activeSchoolId = sessionStorage.getItem('activeSchoolId');
+    localStorage.removeItem('activeSchoolId');
   }
   return activeSchoolId;
 }
@@ -52,10 +58,8 @@ export function setActiveRole(role: string | null) {
   if (typeof window !== 'undefined') {
     if (role) {
       sessionStorage.setItem('activeRole', role);
-      localStorage.setItem('activeRole', role);
     } else {
       sessionStorage.removeItem('activeRole');
-      localStorage.removeItem('activeRole');
     }
   }
 }
@@ -63,7 +67,8 @@ export function setActiveRole(role: string | null) {
 export function getActiveRole(): string | null {
   if (activeRole) return activeRole;
   if (typeof window !== 'undefined') {
-    activeRole = sessionStorage.getItem('activeRole') || localStorage.getItem('activeRole');
+    activeRole = sessionStorage.getItem('activeRole');
+    localStorage.removeItem('activeRole');
   }
   return activeRole;
 }
@@ -77,7 +82,16 @@ export function getCurrentUser(): Record<string, unknown> | null {
 }
 
 export function clearClientSession() {
+  const token = getAuthToken();
+  if (token && typeof window !== 'undefined') {
+    void fetch(`${API_BASE}/v1/auth/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      keepalive: true,
+    }).catch(() => {});
+  }
   inMemoryToken = null;
+  inMemoryRefreshToken = null;
   activeSchoolId = null;
   activeRole = null;
   currentUser = null;
@@ -89,7 +103,25 @@ export function clearClientSession() {
   }
 }
 
-export async function fetchWithAuth<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function refreshAccessToken(): Promise<boolean> {
+  const refreshToken = inMemoryRefreshToken || (typeof window !== 'undefined' ? sessionStorage.getItem('refreshToken') : null);
+  if (!refreshToken) return false;
+  try {
+    const response = await fetch(`${API_BASE}/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!response.ok) return false;
+    const result = await response.json() as { accessToken: string };
+    setAuthToken(result.accessToken, refreshToken);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchWithAuth<T>(path: string, options: RequestInit = {}, mayRefresh = true): Promise<T> {
   const token = getAuthToken();
   const schoolId = getActiveSchoolId();
 
@@ -119,8 +151,8 @@ export async function fetchWithAuth<T>(path: string, options: RequestInit = {}):
   });
 
   if (!res.ok) {
-    // Live token revocation or expiration handling
     if (res.status === 401 && !path.startsWith('/v1/auth/')) {
+      if (mayRefresh && await refreshAccessToken()) return fetchWithAuth<T>(path, options, false);
       clearClientSession();
       if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
         window.location.href = '/login';
