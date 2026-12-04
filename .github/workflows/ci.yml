@@ -112,6 +112,9 @@ jobs:
       - name: Configure Row-Level Security (RLS) Policies
         run: PGPASSWORD=postgrespassword psql -h localhost -U postgres -d school_saas -f packages/db/scripts/setup-rls.sql
 
+      - name: Configure Database Integrity Constraints
+        run: PGPASSWORD=postgrespassword psql -h localhost -U postgres -d school_saas -f packages/db/scripts/setup-constraints.sql
+
       - name: Mandatory CI RLS Compliance Audit
         run: |
           echo "Verifying all tenant tables have FORCE ROW LEVEL SECURITY enabled..."
