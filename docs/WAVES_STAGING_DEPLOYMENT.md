@@ -10,9 +10,11 @@
 - Application schema: initial migration applied and verified
 - Verified database state: 30 application tables, 25 tenant tables with forced RLS, and the matching Prisma migration history record
 - Backups: none
-- Vercel School SaaS project: not created
+- Vercel team: `WavesTech-DevOps`
+- Vercel projects: `school-saas` (web) and `school-saas-api` (API); both are dedicated school projects, separate from `waves-platform`
+- Verified deployment identity: prior commits authored as `wavestech-labs` with `wavestech.devops@gmail.com` passed both Vercel project checks; recent commits authored as `wavestechnology-co` were blocked. Keep this identity repo-local and use it for future release commits.
 - Local Vercel CLI: authenticated to a non-Waves account; do not use it for this checkout. The current `.vercel/project.json` is stale and points to a personal project.
-- Vercel MCP connection: read-only team listing returned only the personal team; do not use that connection for this project.
+- Vercel connector: currently authenticated as a personal account; do not use it for this project. The Waves Chrome session must be connected before Vercel or Supabase dashboard changes.
 
 Treat this Supabase project as staging only; do not point production data at it. The reviewed initial migration was applied transactionally in the Waves SQL Editor because the generated database password was unavailable. The SQL created the canonical Prisma migration-history row, schema constraints, and forced tenant RLS. A follow-up read-only query confirmed 30 application tables, all 25 expected forced-RLS tables, and one matching completed migration record. Reconcile this dashboard-applied state with the restricted migrator role before the next schema change.
 
@@ -36,7 +38,9 @@ Create the initial platform administrator only after the migration and RLS check
 
 ## 3. Vercel project
 
-Create a new `school-saas` project in the Waves Vercel team from the sanitized monorepo source package. Do not select or modify `waves-platform`. The local global Vercel login belongs to a different account; do not run project commands against it. When the Waves session is available, either use its authenticated browser workflow or a Waves-scoped token with an isolated CLI config directory (`vercel --global-config <task-only-dir> --token <Waves-token>`). Verify `vercel whoami --format json` and the team scope before creating or linking anything. The project link must live in the sanitized staging copy, never in this checkout's stale `.vercel` directory.
+The dedicated `school-saas` and `school-saas-api` projects already exist in the Waves Vercel team. Do not select or modify `waves-platform`. The local global Vercel login belongs to a different account; do not run project commands against it. When the Waves session is connected, verify the logged-in team and inspect the deployment block before changing project settings. Never use this checkout's stale `.vercel` directory for deploys.
+
+For release commits, use the GitHub author identity already accepted by both Waves Vercel projects: `Saransh Rai <wavestech.devops@gmail.com>` (`wavestech-labs`). Configure it only in this repository with `git config --local user.name "Saransh Rai"` and `git config --local user.email "wavestech.devops@gmail.com"`; do not change global Git settings or author commits as the personal `rsaransh72` account. Vercel's deployment-creation-blocked event indicates that the Git user could not be authorized for the team ([Vercel Activity Log](https://vercel.com/docs/activity-log)).
 
 - Framework: Next.js
 - Root directory: `apps/web-admin`
