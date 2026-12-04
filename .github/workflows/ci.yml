@@ -147,7 +147,7 @@ jobs:
           export NODE_ENV=development HOST=127.0.0.1 PORT=4000 NEXT_PUBLIC_API_URL=http://127.0.0.1:4000
           pnpm --filter @school-saas/api dev > /tmp/school-saas-api.log 2>&1 &
           API_PID=$!
-          pnpm --filter @school-saas/web-admin dev -- --hostname 127.0.0.1 > /tmp/school-saas-web.log 2>&1 &
+          pnpm --filter @school-saas/web-admin dev --hostname 127.0.0.1 > /tmp/school-saas-web.log 2>&1 &
           WEB_PID=$!
           cleanup() { kill "$WEB_PID" "$API_PID" 2>/dev/null || true; }
           trap cleanup EXIT
