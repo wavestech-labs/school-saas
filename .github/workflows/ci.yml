@@ -127,7 +127,7 @@ jobs:
         run: pnpm --filter @school-saas/db db:seed
 
       - name: Install Chromium for Browser QA
-        run: pnpm --filter @school-saas/web-admin exec playwright install chromium
+        run: pnpm --filter @school-saas/web-admin exec playwright-core install chromium
 
       - name: Execute Full Test Suite (RLS Isolation, API Auth, Contracts, Online-Guard)
         run: pnpm test
