@@ -195,6 +195,9 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build desktop workspace dependencies
+        run: pnpm --filter @school-saas/desktop-win... build
+
       - name: Build Windows ERP installer with reserved test origin
         run: pnpm --filter @school-saas/desktop-win bundle
 
