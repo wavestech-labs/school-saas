@@ -38,9 +38,9 @@ Create the initial platform administrator only after the migration and RLS check
 
 ## 3. Vercel project
 
-The dedicated `school-saas` and `school-saas-api` projects already exist in the Waves Vercel team. Do not select or modify `waves-platform`. The local global Vercel login belongs to a different account; do not run project commands against it. When the Waves session is connected, verify the logged-in team and inspect the deployment block before changing project settings. Never use this checkout's stale `.vercel` directory for deploys.
+The dedicated `school-saas` and `school-saas-api` projects already exist in the Waves Vercel team. Do not select or modify `waves-platform`. The local global Vercel login belongs to a different account; do not run project commands against it. The latest branch checks succeeded, but the approved Waves browser session is not currently available to inspect or change project settings. Never use this checkout's stale `.vercel` directory for deploys.
 
-For release commits, use the GitHub author identity already accepted by both Waves Vercel projects: `Saransh Rai <wavestech.devops@gmail.com>` (`wavestech-labs`). Configure it only in this repository with `git config --local user.name "Saransh Rai"` and `git config --local user.email "wavestech.devops@gmail.com"`; do not change global Git settings or author commits as the personal `rsaransh72` account. Vercel's deployment-creation-blocked event indicates that the Git user could not be authorized for the team ([Vercel Activity Log](https://vercel.com/docs/activity-log)).
+For release commits, use the Waves GitHub identity already accepted by both Vercel projects: `Saransh Rai <wavestech.devops@gmail.com>` (`wavestech-labs`). Configure it only in this repository with `git config --local user.name "Saransh Rai"` and `git config --local user.email "wavestech.devops@gmail.com"`; do not change global Git settings or author commits as the personal `rsaransh72` account. On 2026-12-06, the latest `codex/production-readiness` commit received successful Vercel checks for both dedicated school projects. Those checks prove branch deployments only; they do not prove the production environment is configured or that the client domain is live. The default active GitHub login is personal, so use the saved Waves GitHub identity for this repository without switching the shared account.
 
 - Framework: Next.js
 - Root directory: `apps/web-admin`
@@ -74,4 +74,4 @@ After configuring the database and Vercel secrets:
 4. Run role-specific smoke flows, tenant-isolation checks, password-reset email delivery, and a backup/restore rehearsal against staging.
 5. Review the verified URL and deployment status before promoting or sharing the link.
 
-The project is not launch-ready until the database, SMTP, backup, and live deployment checks above have passed.
+The project is not launch-ready until the production database, SMTP, backups, client-domain deployment, Windows installer, and live role-specific checks above have passed. The current Waves staging project is not the production database.
