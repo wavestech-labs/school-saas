@@ -12,16 +12,17 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 
 ## Ready in the project
 
-- Release branch: `codex/production-readiness`; latest local application commit: `3f907a0` (`fix: clarify suspended school message`).
+- Release branch: `codex/production-readiness`; latest local commit: `ea0afb2` (`fix: make production database hardening repeatable`).
 - GitHub Actions run `47664872172` passed on earlier code commit `8429a09`. It includes code quality, full database/RLS/security/browser workflows, and a Windows installer package build using a reserved test address. The newer local application and installer-workflow commits have not been pushed or CI-verified; the test installer was not provided to the school.
 - Waves Vercel checks passed for the branch deployments. They do not prove that production settings or the school's live address are configured.
-- Local build and full disposable-database, security, role-flow, load, and backup/restore checks passed after the offline-message change.
+- Full local `pnpm verify` passed on `ea0afb2` on 7 December 2026. It built the web app and API, ran package/database/security suites, exercised attendance load, completed encrypted backup/restore and tamper checks, and passed the real-browser role and cross-tenant workflows against disposable local data. This does not validate production credentials, hosting settings, or a client PC.
+- Live Waves Vercel check on 7 December: the `school-saas` production deployment is still on `main` at `fa80aa0` from 4 December. Its homepage and login page return HTTP 200, but `/api/health/live` and `/api/health/ready` return HTTP 500. The Vercel runtime log shows `PrismaClientConstructorValidationError: Invalid value` for those health routes. The separate API project's `/api/health/live` also returns HTTP 500. Do not sign in or load client data until the production Prisma/database configuration is corrected and readiness returns HTTP 200.
 - The Rust dependency lockfile is now committed so the Windows app uses a pinned Rust dependency set.
 - Waves staging schema is present and forced tenant RLS was verified. Staging still needs a restricted-role reconciliation and live app smoke check before it can serve as a production rehearsal.
 - The production configuration gate was run locally and correctly failed because production settings were not supplied to that shell. It lists 24 missing/invalid checks covering `NODE_ENV`, `JWT_SECRET`, database URLs, web/API origins, SMTP, backup encryption, and the desktop website URL. This local result does not inspect Vercel's private environment settings.
 - GitHub reports successful branch deployment checks for `Vercel – school-saas` and `Vercel – school-saas-api` on this commit. These are not proof of a production release or live production configuration.
 - The Main Admin school-name field now displays typed text normally; the optional temporary password is masked while being entered.
-- The GitHub repository currently has no Actions secrets, so the Windows installer workflow cannot build until `SCHOOL_SAAS_WEB_URL` is configured.
+- The Windows installer still needs the final HTTPS ERP address in GitHub secret `SCHOOL_SAAS_WEB_URL`. This checkout cannot currently read the private GitHub repository through the configured remote or GitHub connector, so the latest remote secret names and check runs were not independently verified this turn.
 
 ## Must be completed before a client can use the live product
 
@@ -31,7 +32,8 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 - [ ] Reconcile Prisma migration tracking. The SQL schema exists, but Prisma's `_prisma_migrations` table does not; after restricted credentials are provisioned, mark the baseline migration as applied with Prisma and verify it before running future migrations.
 - [ ] Enable the restricted production database logins and store their unique passwords in the Waves production secret manager. Role shells exist as `NOLOGIN`; no production passwords or application credentials are set.
 - [ ] Confirm the client's website address and configure that exact HTTPS address in the Waves web projects.
-- [ ] Enter production database, login, email, and backup settings in the approved secret manager. The connected Vercel account currently exposes only the personal team; the Waves team request was denied.
+- [ ] Correct the invalid production Prisma/database configuration in the Waves projects using managed secret values; retest both health routes. Do not copy secrets into chat or this repo.
+- [ ] Enter production database, login, email, and backup settings in the Waves-owned secret manager and Vercel projects. The existing Waves Chrome session can open team `waves-tech-dev-ops` and lists `school-saas` and `school-saas-api`; the Vercel MCP connector remains unauthorized for that team, and the local Vercel CLI is on a personal account. No production values were configured.
 - [ ] Configure offsite encrypted backup storage, retention, monitoring, and a successful restore rehearsal.
 - [ ] Perform a live sign-in and principal/management workflow check against the production site.
 - [ ] Add GitHub secret `SCHOOL_SAAS_WEB_URL` after the website address is final, build the Windows installer, and confirm the connection screen, retry button, and hosted ERP launch on a supported Windows PC.
@@ -42,7 +44,7 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 
 ## Access note
 
-The Supabase connector now has a separate Waves connection and verified the `Waves Technologies` organization. The production project above was created there; `school-saas-staging` and `waves-platform` remain separate projects. The connected Vercel account lists only the personal `Saransh Rai's projects` team. Access to `WavesTech-DevOps` returned `403 not authorized`, and the CLI fallback reports that the requested scope does not exist. No personal Vercel project was changed. Do not change the shared connector or use the personal organization. The restricted database roles, production app settings, and release cannot be completed until Waves Vercel access is available through the approved Waves session or connection.
+The Supabase connector and existing Waves Chrome session show the separate `Waves Technologies` organization and `school-saas-production`; `school-saas-staging` and `waves-platform` are separate projects. The Chrome session is signed into Vercel team `waves-tech-dev-ops` and lists the dedicated school projects. The Vercel MCP connector still returns 403 for that team, and its consent-link action returns 404 even with the team ID; the local CLI is authenticated to a personal account. No personal Vercel project was changed. Use the existing Waves Chrome session for project work and do not change shared/default account settings. Production settings remain unconfigured because the school URL and managed credentials are not available.
 
 Use HTTPS for the ERP website. Plain HTTP does not protect sign-in details or school data and will appear insecure in modern browsers.
 

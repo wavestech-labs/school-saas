@@ -14,7 +14,7 @@
 - Vercel projects: `school-saas` (web) and `school-saas-api` (API); both are dedicated school projects, separate from `waves-platform`
 - Verified deployment identity: prior commits authored as `wavestech-labs` with `wavestech.devops@gmail.com` passed both Vercel project checks; recent commits authored as `wavestechnology-co` were blocked. Keep this identity repo-local and use it for future release commits.
 - Local Vercel CLI: authenticated to a non-Waves account; do not use it for this checkout. The current `.vercel/project.json` is stale and points to a personal project.
-- Vercel connector: currently authenticated as a personal account; do not use it for this project. The Supabase connector has a separate Waves connection; Vercel still needs authorized Waves team access.
+- Vercel: the existing Waves Chrome session is signed into team `waves-tech-dev-ops` and lists the dedicated `school-saas` and `school-saas-api` projects. The Vercel MCP connector still returns 403 for that team, and its consent-link action returns 404 even when given the team ID. The local CLI remains authenticated to a personal account; do not use it for this checkout.
 
 ## Current Waves production database
 
@@ -31,7 +31,14 @@
 - Migration tracking: Supabase records five dashboard migrations, but `public._prisma_migrations` does not exist. After creating the restricted migrator login and setting `MIGRATOR_DATABASE_URL`, run `prisma migrate resolve --applied 20261130150000_initial`, then verify the baseline before running future migrations. Do not run the initial migration again.
 - Data: the project is empty and must remain separate from `school-saas-staging` and `waves-platform`.
 
-Treat this Supabase project as staging only; do not point production data at it. The reviewed initial migration was applied transactionally in the Waves SQL Editor because the generated database password was unavailable. The SQL created the canonical Prisma migration-history row, schema constraints, and forced tenant RLS. A follow-up read-only query confirmed 30 application tables, all 25 expected forced-RLS tables, and one matching completed migration record. Reconcile this dashboard-applied state with the restricted migrator role before the next schema change.
+## Current Vercel production observations (7 December 2026)
+
+- The existing Waves team dashboard lists production origins `https://school-saas-six-dun.vercel.app` and `https://school-saas-api-five.vercel.app`. These are Vercel-assigned addresses; the school has not confirmed its final client-facing URL.
+- The current `school-saas` Production deployment is Ready as a Vercel build, but it still runs `main` commit `fa80aa0` from 4 December. A Ready deployment status does not prove the app is operational.
+- Direct HTTPS checks returned 200 for the web homepage and `/login`, but 500 for `/api/health/live` and `/api/health/ready` on the web origin and `/api/health/live` on the API origin. The Vercel runtime log shows `PrismaClientConstructorValidationError: Invalid value` for the web health requests. Production database/runtime configuration must be corrected and these health checks rerun before sign-in or client data use.
+- Do not treat the Vercel-assigned origins as the client's final website address without confirmation. Use HTTPS; plain HTTP exposes sign-in and school data.
+
+This is the dedicated production database project, not a staging database. It is still empty and must not receive client data until production logins, application secrets, hosting, email, and offsite backups are configured and verified. The reviewed initial schema and security hardening were applied to this project. Production currently has 30 application tables, all with forced RLS; there are no direct table grants to Supabase `anon`, `authenticated`, or unused `service_role` roles. The Prisma `_prisma_migrations` table is absent, so the migration baseline is not yet reconciled. After restricted migrator credentials are provisioned, mark the baseline as applied with Prisma and verify it before future migrations; do not reapply the initial schema.
 
 ## 1. Database credentials and roles
 
@@ -53,7 +60,7 @@ Create the initial platform administrator only after the migration and RLS check
 
 ## 3. Vercel project
 
-The dedicated `school-saas` and `school-saas-api` projects already exist in the Waves Vercel team. Do not select or modify `waves-platform`. The local global Vercel login belongs to a different account; do not run project commands against it. The latest branch checks succeeded, but the approved Waves browser session is not currently available to inspect or change project settings. Never use this checkout's stale `.vercel` directory for deploys.
+The dedicated `school-saas` and `school-saas-api` projects already exist in Waves Vercel team `waves-tech-dev-ops`. The existing Waves Chrome session can inspect those project dashboards. The Vercel MCP connector returns 403, and its consent-link action returns 404; the local global CLI belongs to a different account. Do not select or modify `waves-platform`, use this checkout's stale `.vercel` directory, or run deploy commands through the personal CLI.
 
 For release commits, use the Waves GitHub identity already accepted by both Vercel projects: `Saransh Rai <wavestech.devops@gmail.com>` (`wavestech-labs`). Configure it only in this repository with `git config --local user.name "Saransh Rai"` and `git config --local user.email "wavestech.devops@gmail.com"`; do not change global Git settings or author commits as the personal `rsaransh72` account. On 2026-12-06, the latest `codex/production-readiness` commit received successful Vercel checks for both dedicated school projects. Those checks prove branch deployments only; they do not prove the production environment is configured or that the client domain is live. The default active GitHub login is personal, so use the saved Waves GitHub identity for this repository without switching the shared account.
 
