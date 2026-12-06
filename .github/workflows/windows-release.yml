@@ -16,6 +16,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Validate production website URL
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VITE_APP_URL)) {
+            throw "Set the SCHOOL_SAAS_WEB_URL repository secret before building a client installer."
+          }
+          try {
+            $site = [Uri]$env:VITE_APP_URL
+          } catch {
+            throw "SCHOOL_SAAS_WEB_URL must be a valid HTTPS website origin."
+          }
+          if ($site.Scheme -ne 'https' -or $site.AbsolutePath -ne '/' -or $site.Query -or $site.Fragment) {
+            throw "SCHOOL_SAAS_WEB_URL must be the exact HTTPS website origin, without a path, query, or fragment."
+          }
+          if ($site.Host -in @('localhost', '127.0.0.1', '::1') -or $site.Host -match '\.(invalid|example)$') {
+            throw "SCHOOL_SAAS_WEB_URL cannot use a local or reserved example domain."
+          }
+
       - name: Install pnpm
         uses: pnpm/action-setup@v6
         with:

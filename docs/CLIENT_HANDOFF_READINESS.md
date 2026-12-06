@@ -35,6 +35,7 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 - [ ] Configure offsite encrypted backup storage, retention, monitoring, and a successful restore rehearsal.
 - [ ] Perform a live sign-in and principal/management workflow check against the production site.
 - [ ] Add GitHub secret `SCHOOL_SAAS_WEB_URL` after the website address is final, build the Windows installer, and confirm the connection screen, retry button, and hosted ERP launch on a supported Windows PC.
+- [x] Guard the manual installer workflow so it rejects an empty, non-HTTPS, non-origin, local, or reserved example website URL before building.
 - [ ] Sign the Windows installer with an Authenticode certificate before broad distribution, or explicitly accept an unsigned pilot installer.
 - [ ] Agree the manual plan, price, billing period, renewal date, suspension/grace rule, and support contact with the school. If automatic payment or expiry is required, that feature must be built and tested first.
 - [ ] Merge/release the reviewed commit through the Waves production process. No production deployment or merge has been performed from this checkout.
