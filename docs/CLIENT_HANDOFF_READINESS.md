@@ -12,13 +12,14 @@ Updated 6 December 2026. This is a plain-language status for the first school re
 
 ## Ready in the project
 
-- Release branch: `codex/production-readiness`; the latest code commit before this handoff update is `52d604c`.
-- GitHub Actions run `47661947776` passed on that commit. It includes the full security, database, and browser workflow checks plus a Windows installer build using a reserved test address. That test installer was not provided to the school.
+- Release branch: `codex/production-readiness`; latest pushed commit: `24cec93` (`build: pin Windows desktop dependencies`).
+- GitHub Actions run `47663052936` passed on that exact commit. It includes code quality, full database/RLS/security/browser workflows, and a Windows installer package build using a reserved test address. That test installer was not provided to the school.
 - Waves Vercel checks passed for the branch deployments. They do not prove that production settings or the school's live address are configured.
 - Local build and full disposable-database, security, role-flow, load, and backup/restore checks passed after the offline-message change.
 - The Rust dependency lockfile is now committed so the Windows app uses a pinned Rust dependency set.
 - Waves staging schema is present and forced tenant RLS was verified. Staging still needs a restricted-role reconciliation and live app smoke check before it can serve as a production rehearsal.
 - The production configuration gate was run locally and correctly failed because production settings were not supplied to that shell. It lists 24 missing/invalid checks covering `NODE_ENV`, `JWT_SECRET`, database URLs, web/API origins, SMTP, backup encryption, and the desktop website URL. This local result does not inspect Vercel's private environment settings.
+- GitHub reports successful branch deployment checks for `Vercel – school-saas` and `Vercel – school-saas-api` on this commit. These are not proof of a production release or live production configuration.
 - The GitHub repository currently has no Actions secrets, so the Windows installer workflow cannot build until `SCHOOL_SAAS_WEB_URL` is configured.
 
 ## Must be completed before a client can use the live product
