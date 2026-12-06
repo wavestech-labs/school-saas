@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-check-hosted-erp"
+description = "Allows the local startup screen to check whether the configured school ERP is ready."
+commands.allow = ["check_hosted_erp"]

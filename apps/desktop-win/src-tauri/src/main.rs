@@ -84,9 +84,47 @@ fn decrypt_token_dpapi(encrypted_token: String) -> Result<String, String> {
     { let _ = encrypted_token; Err("Windows DPAPI token storage is available only on Windows".to_string()) }
 }
 
+#[tauri::command]
+async fn check_hosted_erp() -> Result<(), String> {
+    use reqwest::{redirect::Policy, Client, Url};
+    use std::time::Duration;
+
+    let configured_url = option_env!("VITE_APP_URL").ok_or_else(|| "NOT_CONFIGURED".to_string())?;
+    let origin = Url::parse(configured_url).map_err(|_| "NOT_CONFIGURED".to_string())?;
+    if origin.scheme() != "https:"
+        || origin.host_str().is_none()
+        || origin.username() != ""
+        || origin.password().is_some()
+        || origin.path() != "/"
+        || origin.query().is_some()
+        || origin.fragment().is_some()
+    {
+        return Err("NOT_CONFIGURED".to_string());
+    }
+
+    let health_url = origin.join("/api/health/ready").map_err(|_| "NOT_CONFIGURED".to_string())?;
+    let client = Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(10))
+        .redirect(Policy::none())
+        .build()
+        .map_err(|_| "CONNECTION_FAILED".to_string())?;
+    let response = client.get(health_url).send().await.map_err(|_| "CONNECTION_FAILED".to_string())?;
+    if !response.status().is_success() {
+        return Err("SERVICE_NOT_READY".to_string());
+    }
+
+    let payload = response.json::<serde_json::Value>().await.map_err(|_| "SERVICE_NOT_READY".to_string())?;
+    if payload.get("status").and_then(serde_json::Value::as_str) != Some("ready") {
+        return Err("SERVICE_NOT_READY".to_string());
+    }
+
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![encrypt_token_dpapi, decrypt_token_dpapi])
+        .invoke_handler(tauri::generate_handler![encrypt_token_dpapi, decrypt_token_dpapi, check_hosted_erp])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

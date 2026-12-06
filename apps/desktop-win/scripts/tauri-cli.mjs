@@ -26,15 +26,18 @@ if (args[0] === 'build') {
     throw new Error('VITE_APP_URL must be the bare HTTPS origin of the school ERP website, such as https://school.example.com.');
   }
 
-  // The installed desktop client opens the full hosted ERP. Keep its origin
-  // explicit in the build input and avoid granting the remote page any Tauri
-  // IPC capabilities; it only needs normal HTTPS browser access.
+  // The packaged app starts from its bundled connection screen, checks the
+  // configured service, then opens the hosted ERP. Grant only the readiness
+  // check to the bundled page; hosted remote pages receive no native access.
   env.TAURI_CONFIG = JSON.stringify({
-    build: { frontendDist: appOrigin },
     app: {
       security: {
-        csp: null,
         capabilities: [{
+          identifier: 'local-hosted-erp-readiness',
+          windows: ['main'],
+          local: true,
+          permissions: ['allow-check-hosted-erp'],
+        }, {
           identifier: 'hosted-erp-no-native-access',
           windows: ['main'],
           local: false,

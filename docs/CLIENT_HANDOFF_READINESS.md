@@ -6,8 +6,8 @@ Updated 6 December 2026. This is a plain-language status for the first school re
 
 - Staff use the School ERP from the Windows installer or the hosted website.
 - School records stay in the online database. The desktop installer does not contain an offline copy.
-- If the database is unavailable, the ERP blocks its screens. If the internet or website is unavailable, the desktop window cannot load the hosted ERP.
-- When the internet is completely unavailable, the desktop window currently shows the WebView connection error; a branded retry popup is not implemented for that case. The database-down lock message works when the website itself loads.
+- The Windows app starts with a small bundled connection screen. It checks that the website and database are ready before opening the hosted ERP. If they are unavailable, it shows a clear message and a retry button.
+- Once the ERP is open, its online guard locks the screens if internet or server access is lost. No school records are saved offline.
 - Main Admin can manually set a school's plan and switch its access between active and suspended. Automatic payment collection and automatic expiry are not implemented.
 
 ## Ready in the project
@@ -27,8 +27,7 @@ Updated 6 December 2026. This is a plain-language status for the first school re
 - [ ] Enter production database, login, email, and backup settings in the approved secret manager.
 - [ ] Configure offsite encrypted backup storage, retention, monitoring, and a successful restore rehearsal.
 - [ ] Perform a live sign-in and principal/management workflow check against the production site.
-- [ ] Add GitHub secret `SCHOOL_SAAS_WEB_URL` after the website address is final, build the Windows installer, and install/smoke-test it on a supported Windows PC.
-- [ ] Decide whether the offline internet error requires a branded popup and retry control before the school accepts the Windows app.
+- [ ] Add GitHub secret `SCHOOL_SAAS_WEB_URL` after the website address is final, build the Windows installer, and confirm the connection screen, retry button, and hosted ERP launch on a supported Windows PC.
 - [ ] Sign the Windows installer with an Authenticode certificate before broad distribution, or explicitly accept an unsigned pilot installer.
 - [ ] Agree the manual plan, price, billing period, renewal date, suspension/grace rule, and support contact with the school. If automatic payment or expiry is required, that feature must be built and tested first.
 - [ ] Merge/release the reviewed commit through the Waves production process. No production deployment or merge has been performed from this checkout.

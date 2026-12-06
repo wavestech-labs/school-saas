@@ -58,7 +58,7 @@ Configure production environment variables only in the Waves Vercel project sett
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, and `WEB_APP_URL`
 - `BACKUP_PASSPHRASE` (unique managed value, at least 20 characters)
 
-For the Windows ERP installer, set the GitHub repository secret `SCHOOL_SAAS_WEB_URL` to the same exact HTTPS website origin. The `Windows ERP Installer` workflow uses it as `VITE_APP_URL`. Do not add `tauri.localhost` to production CORS; the desktop wrapper loads the hosted website and uses its same-origin API. `VITE_API_URL` and `EXPO_PUBLIC_API_URL` are only needed if the separate local attendance desktop screen or mobile clients are released.
+For the Windows ERP installer, set the GitHub repository secret `SCHOOL_SAAS_WEB_URL` to the same exact HTTPS website origin. The `Windows ERP Installer` workflow uses it as `VITE_APP_URL`. The installer starts from a bundled connection screen, checks `/api/health/ready` through a narrowly scoped native command, then opens the hosted ERP. Do not add `tauri.localhost` to production CORS; the hosted page uses its same-origin API and receives no Tauri command permissions. `VITE_API_URL` and `EXPO_PUBLIC_API_URL` are only needed if the separate local attendance desktop screen or mobile clients are released.
 
 Do not add `.env`, `.env.*`, `.vercel`, `node_modules`, backups, or local database files to an upload. The prepared source package excludes them.
 

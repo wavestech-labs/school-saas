@@ -43,7 +43,7 @@ export function OnlineGuardProvider({
     };
 
     const handleOffline = () => {
-      manager.lock('Internet connection disconnected');
+      manager.lock('Internet connection disconnected. Reconnect to use the school system.', 'NETWORK_UNAVAILABLE');
     };
 
     if (typeof window !== 'undefined') {
@@ -76,7 +76,6 @@ export function OnlineGuardProvider({
       {children}
       {showOverlay && state.status === 'LOCKED' && (
         <LockOverlay
-          reason={state.reason || 'Connection lost or session unverified'}
           connectionState={state.connectionState}
           onRetry={() => manager.verifyNow()}
         />

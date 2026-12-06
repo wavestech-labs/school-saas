@@ -5,6 +5,7 @@ import { LoginScreen } from './components/LoginScreen.js';
 import { SchoolSelector } from './components/SchoolSelector.js';
 import { DesktopDashboard } from './components/DesktopDashboard.js';
 import { PasswordChangeScreen } from './components/PasswordChangeScreen.js';
+import { HostedErpLaunchScreen } from './components/HostedErpLaunchScreen.js';
 import { fetchWithDesktopAuth, setActiveSchoolId } from './lib/api.js';
 import { clearAuthTokenSecure, getAuthTokenSecure } from './lib/secureStorage.js';
 
@@ -52,7 +53,7 @@ function DesktopScreens({
   );
 }
 
-export function App() {
+function DesktopApp() {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -191,4 +192,11 @@ export function App() {
       </OnlineGuardProvider>
     </QueryClientProvider>
   );
+}
+
+export function App() {
+  if (import.meta.env.PROD && import.meta.env.VITE_APP_URL) {
+    return <HostedErpLaunchScreen />;
+  }
+  return <DesktopApp />;
 }
