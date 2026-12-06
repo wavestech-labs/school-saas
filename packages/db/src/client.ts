@@ -6,19 +6,17 @@ declare global {
   var __prisma: PrismaClient | undefined;
 }
 
+const datasourceUrl = process.env.NODE_ENV === 'test'
+  ? process.env.TEST_DATABASE_URL || process.env.SEED_DATABASE_URL || process.env.DATABASE_URL
+  : process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
+
 const basePrisma =
   global.__prisma ||
   new PrismaClient({
-    datasources: {
-      db: {
-        // Integration-test routes and fixtures share this client. Point only the
-        // test harness at its explicitly provisioned test URL; deployed runtime
-        // processes always use the restricted app role.
-        url: process.env.NODE_ENV === 'test'
-          ? process.env.TEST_DATABASE_URL || process.env.SEED_DATABASE_URL || process.env.DATABASE_URL
-          : process.env.APP_DATABASE_URL || process.env.DATABASE_URL,
-      },
-    },
+    // Integration tests use their explicit test URL; deployed runtime uses the
+    // restricted app role. If no URL exists, leave the datasource unset so the
+    // API can start and report liveness while readiness returns database-down.
+    ...(datasourceUrl ? { datasources: { db: { url: datasourceUrl } } } : {}),
     log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
   });
 
