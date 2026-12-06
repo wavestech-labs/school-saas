@@ -37,7 +37,7 @@ Updated 6 December 2026. This is a plain-language status for the first school re
 
 ## Access note
 
-The current browser session shows a personal Vercel account, not the approved Waves Chrome session. The connected Supabase tool lists only the personal `Saransh Rai` organization, not the approved Waves Technologies organization. No production project was created and no Supabase settings were changed. Do not switch the shared connector or use the personal organization for this project. Reconnect the Supabase tool with Waves Technologies or provide the approved Waves session before creating production resources. GitHub repo access was verified using the saved Waves identity; the shared active GitHub login remains personal.
+The user provided the Waves Technologies organization URL, and it is open in a separate Chrome window. It shows `school-saas-staging` and `waves-platform`; neither is the production database. The Chrome session controlled by Codex and the connected Supabase tool still use the personal `Saransh Rai` account and cannot access the Waves tab. No production project was created and no Supabase settings were changed. Do not change the shared connector or use the personal organization. Connect the Supabase tool to Waves Technologies or expose the approved Waves session to the supported browser controls before creating production resources. Check and confirm any quoted project charge before creation. GitHub repo access was verified using the saved Waves identity; the shared active GitHub login remains personal.
 
 Use HTTPS for the ERP website. Plain HTTP does not protect sign-in details or school data and will appear insecure in modern browsers.
 
