@@ -76,12 +76,14 @@ export async function sessionRoutes(fastify: FastifyInstance) {
       email: userPayload.email,
       isActive: true,
       isSaasAdmin: userPayload.isSaasAdmin,
+      mustChangePassword: userPayload.mustChangePassword ?? false,
       tokenVersion: userPayload.tokenVersion,
       school: schoolData,
       user: {
         id: userPayload.userId,
         email: userPayload.email,
         isSaasAdmin: userPayload.isSaasAdmin,
+        mustChangePassword: userPayload.mustChangePassword ?? false,
       },
       memberships: membershipsData,
     });

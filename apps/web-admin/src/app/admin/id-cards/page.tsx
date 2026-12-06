@@ -150,7 +150,7 @@ export default function AdminIdCardsPage() {
                 <IdCardTemplate
                   key={`${person.code}-${idx}`}
                   school={data?.school || { name: session?.schoolName || 'School ERP' }}
-                  academicYear={data?.academicYear || '2026-27'}
+                  academicYear={data?.academicYear || 'Not set'}
                   person={person}
                 />
               ))}

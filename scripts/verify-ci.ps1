@@ -73,7 +73,9 @@ try {
 
   Write-Host "Seeding isolated browser QA accounts..." -ForegroundColor Yellow
   $env:DATABASE_URL = $AdminUrl
+  $env:QA_SEED_ALLOWED = "true"
   pnpm --filter @school-saas/api exec tsx ../../scripts/seed-qa-accounts.ts
+  Remove-Item Env:\QA_SEED_ALLOWED
   if ($LASTEXITCODE -ne 0) { throw "Browser QA account seeding failed." }
   $env:DATABASE_URL = $MigratorUrl
 

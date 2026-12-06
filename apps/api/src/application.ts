@@ -30,7 +30,7 @@ export async function buildApp(app = Fastify({
     throw new Error('JWT_SECRET must contain at least 32 characters.');
   }
 
-  const configuredOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000')
+  const configuredOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:1420,http://127.0.0.1:1420')
     .split(',').map((origin) => origin.trim()).filter(Boolean);
   if (isProduction && !process.env.CORS_ORIGINS?.trim()) {
     throw new Error('CORS_ORIGINS must list allowed production web origins.');

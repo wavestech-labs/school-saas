@@ -47,7 +47,9 @@ export default function LoginPage() {
       setAuthToken(data.accessToken, data.refreshToken);
       setCurrentUser(data.user);
 
-      if (data.user.isSaasAdmin) {
+      if (data.user.mustChangePassword) {
+        router.push('/force-password-change');
+      } else if (data.user.isSaasAdmin) {
         setActiveRole('SAAS_SUPER_ADMIN');
         router.push('/saas-admin');
       } else if (data.user.memberships && data.user.memberships.length > 0) {
@@ -57,9 +59,7 @@ export default function LoginPage() {
 
         // Smart route by role
         const role = primaryMembership.role;
-        if (data.user.mustChangePassword) {
-          router.push('/profile?forcePasswordChange=1');
-        } else if (role === 'TEACHER' || role === 'CLASS_TEACHER') {
+        if (role === 'TEACHER' || role === 'CLASS_TEACHER') {
           router.push('/teacher/attendance');
         } else if (role === 'EXAM_CONTROLLER' || role === 'ACADEMIC_COORDINATOR') {
           router.push('/teacher/marks');

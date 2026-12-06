@@ -21,7 +21,7 @@ This runbook describes the release steps the repository supports. It does not as
 
 ## 3. Application startup and health
 
-- Set `NODE_ENV=production`, a unique `JWT_SECRET` of at least 32 characters, explicit `CORS_ORIGINS`, `APP_DATABASE_URL`, `DATABASE_URL`/`MIGRATOR_DATABASE_URL`, and HTTPS client API URLs.
+- Set `NODE_ENV=production`, a unique `JWT_SECRET` of at least 32 characters, explicit HTTPS `CORS_ORIGINS`, `APP_DATABASE_URL`, `DATABASE_URL`/`MIGRATOR_DATABASE_URL`, and HTTPS client API URLs. The Windows installer opens the hosted ERP on its HTTPS website origin, so it does not need a `tauri.localhost` CORS exception.
 - Configure SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `WEB_APP_URL`) before enabling account recovery.
 - Configure `/health/live` as the process liveness probe and `/health/ready` as the readiness probe. Readiness returns HTTP 503 if PostgreSQL is unavailable.
 - Forward structured API logs to the deployment log service. Authorization and cookie headers are redacted; internal error details are returned to clients only as a generic message.
@@ -45,7 +45,16 @@ This runbook describes the release steps the repository supports. It does not as
 
 ## 6. Go-live evidence still required
 
+- Before calling this production-ready, the release owner must provide or configure these items in the Waves-owned production systems: (1) the final school ERP HTTPS domain, (2) a dedicated production Supabase database and managed connection secrets, (3) production Vercel project/environment access, (4) a working SMTP account, and (5) access-controlled offsite backup storage with a retention period. Do not reuse the staging database or the stale personal `.vercel` project link.
+- The repository owner must restore authorized GitHub access to `wavestech-labs/school-saas` so the reviewed changes can be committed/pushed and CI can run. The current remote is not reachable from this checkout; no release workflow can be triggered until that is fixed.
+- A Windows release runner must build the NSIS installer using the final production HTTPS domain. Configure the GitHub repository secret `SCHOOL_SAAS_WEB_URL` only after the domain is confirmed. The installer is not deliverable until the workflow artifact exists and is installed and smoke-tested on a supported Windows PC.
+- Choose and configure an Authenticode signing certificate before broad client distribution. The current workflow produces an unsigned installer.
+- Agree with the client on the initial subscription plan, billing period, renewal date, suspension/grace rules, and support contact. Main Admin currently supports manual plan and school-status management; automatic billing and subscription expiry are not implemented.
 - A real staging database and deployment target must apply the migration and smoke-test the supported roles.
+- Build the Windows installer with `VITE_APP_URL` set to the dedicated HTTPS web ERP origin using `pnpm --filter @school-saas/desktop-win bundle`. The installed app opens the same hosted ERP used by the web deployment, so the full principal/management screens are available in the `.exe` wrapper and use the web app's same-origin API. The manual GitHub Actions workflow `Windows ERP Installer` reads this value from the repository secret `SCHOOL_SAAS_WEB_URL` and uploads the `.exe` artifact for 14 days.
+- The installer workflow does not sign the Windows executable. Obtain an Authenticode signing certificate and add signing to the release process before broad distribution to reduce Windows SmartScreen warnings.
+- The source screen used for local desktop development supports sign-in, school selection, and daily attendance only. Release builds replace it with the hosted ERP. The remote site receives no Tauri native permissions; keep the hosted web app's origin exact and do not add it to a capability that grants native commands.
+- Database outages are handled by the hosted ERP's online guard, which hides the screens and shows its lock message. If the entire website or internet connection is unavailable, the WebView cannot load the hosted app and Windows displays a connection error; there is no offline copy of school data.
 - A configured SMTP account must prove password reset delivery and failure handling.
 - A monitoring/alert destination, backup storage, retention policy, and operator access policy must be configured.
 - Windows Rust/Tauri packaging and Android device/emulator runtime checks must pass on supported target hardware.

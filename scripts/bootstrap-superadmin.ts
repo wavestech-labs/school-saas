@@ -4,7 +4,7 @@
  * 
  * Rules:
  * 1. Fails closed if any Super Admin account already exists.
- * 2. Uses environment variables or generates a high-entropy 24-char cryptographic password.
+ * 2. Requires credentials through environment variables and never prints a password.
  * 3. Enforces 12+ character complexity (uppercase, lowercase, number, symbol).
  * 4. Zero school memberships (strictly separated platform control plane).
  * 5. Logs audit fingerprint to console and aborts subsequent bootstrap runs.
@@ -44,14 +44,10 @@ export async function bootstrapSuperAdmin() {
 
   // 2. Read or generate credentials
   const email = (process.env.SUPERADMIN_EMAIL || 'superadmin@platform.internal').trim().toLowerCase();
-  let rawPassword = process.env.SUPERADMIN_PASSWORD;
-  let isGenerated = false;
-
+  const rawPassword = process.env.SUPERADMIN_PASSWORD;
   if (!rawPassword || rawPassword.trim().length === 0) {
-    // Generate high-entropy 24-character cryptographic credential
-    const randomEntropy = crypto.randomBytes(16).toString('base64url');
-    rawPassword = `Admin#${randomEntropy}!9`;
-    isGenerated = true;
+    console.error('\n[VALIDATION ERROR]: Set SUPERADMIN_PASSWORD through a secure environment variable or secret store.');
+    process.exit(1);
   }
 
   // 3. Enforce complexity
@@ -85,12 +81,6 @@ export async function bootstrapSuperAdmin() {
   console.log(`Email Address  : ${user.email}`);
   console.log(`Platform Role  : SAAS_SUPER_ADMIN (Platform-Level Only)`);
   console.log(`Audit Hash     : ${bootstrapHash}`);
-  if (isGenerated) {
-    console.log(`Generated Pass : ${rawPassword}`);
-    console.log('-----------------------------------------------------------------');
-    console.log('IMPORTANT: Store this generated password in your enterprise password manager');
-    console.log('or AWS Secrets Manager immediately. It will NOT be shown again.');
-  }
   console.log('=================================================================\n');
 }
 

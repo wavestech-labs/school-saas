@@ -22,8 +22,8 @@ function ResetPasswordContent() {
       setMsg({ type: 'error', text: 'Missing reset token. Please use the link from your email.' });
       return;
     }
-    if (newPassword.length < 8) {
-      setMsg({ type: 'error', text: 'Password must be at least 8 characters.' });
+    if (newPassword.length < 12 || !/[a-z]/.test(newPassword) || !/[A-Z]/.test(newPassword) || !/\d/.test(newPassword) || !/[^A-Za-z0-9]/.test(newPassword)) {
+      setMsg({ type: 'error', text: 'Use at least 12 characters, including uppercase, lowercase, a number, and a symbol.' });
       return;
     }
     if (newPassword !== confirmPassword) {

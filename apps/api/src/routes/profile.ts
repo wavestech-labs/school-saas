@@ -9,6 +9,13 @@ function validateImageDataUrl(dataUrl: string | null | undefined): boolean {
   return /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl);
 }
 
+function isStrongPassword(password: string | undefined): password is string {
+  return Boolean(
+    password && password.length >= 12 && /[a-z]/.test(password) && /[A-Z]/.test(password) &&
+    /\d/.test(password) && /[^A-Za-z0-9]/.test(password),
+  );
+}
+
 export async function profileRoutes(fastify: FastifyInstance) {
   // GET /v1/profile — Current Authenticated User Profile + Role-Specific ID Card Data
   fastify.get('/', { preHandler: [authenticateToken] }, async (request, reply) => {
@@ -69,7 +76,7 @@ export async function profileRoutes(fastify: FastifyInstance) {
       : activeMembership?.role || request.userPayload?.role || 'USER';
 
     // Fetch current academic year & linked wards if Parent
-    let currentAcademicYear = '2026-27';
+    let currentAcademicYear = 'Not set';
     let linkedChildren: Array<{ fullName: string; admissionNo: string; classSection: string }> = [];
 
     if (school) {
@@ -152,10 +159,10 @@ export async function profileRoutes(fastify: FastifyInstance) {
       newPassword?: string;
     };
 
-    if (!body.currentPassword || !body.newPassword || body.newPassword.length < 8) {
+    if (!body.currentPassword || !isStrongPassword(body.newPassword)) {
       return reply.status(400).send({
         error: 'VALIDATION_ERROR',
-        message: 'Current password and a new password (min 8 characters) are required.',
+        message: 'New password must be at least 12 characters and include uppercase, lowercase, number, and symbol.',
       });
     }
 
@@ -172,7 +179,7 @@ export async function profileRoutes(fastify: FastifyInstance) {
       });
     }
 
-    const newHash = await bcrypt.hash(body.newPassword, 10);
+    const newHash = await bcrypt.hash(body.newPassword, 12);
     await prisma.user.update({
       where: { id: userId },
       data: {

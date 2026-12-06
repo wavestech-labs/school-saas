@@ -34,7 +34,7 @@ export interface IdCardPersonInfo {
 export function IdCardTemplate({
   school,
   person,
-  academicYear = '2026-27',
+  academicYear = 'Not set',
 }: {
   school: IdCardSchoolInfo;
   person: IdCardPersonInfo;

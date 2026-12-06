@@ -26,7 +26,7 @@ export async function authenticateToken(request: FastifyRequest, reply: FastifyR
     // Live kill-switch check against database
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { id: true, email: true, isActive: true, isSaasAdmin: true, tokenVersion: true },
+      select: { id: true, email: true, isActive: true, isSaasAdmin: true, tokenVersion: true, mustChangePassword: true },
     });
 
     if (!user) {
@@ -44,11 +44,23 @@ export async function authenticateToken(request: FastifyRequest, reply: FastifyR
       });
     }
 
+    const path = request.url.split('?')[0].replace(/\/+$/, '') || '/';
+    const allowedDuringPasswordChange =
+      (request.method === 'GET' && path === '/v1/session/verify') ||
+      (request.method === 'POST' && (path === '/v1/profile/change-password' || path === '/v1/auth/logout'));
+    if (user.mustChangePassword && !allowedDuringPasswordChange) {
+      return reply.status(403).send({
+        error: 'PASSWORD_CHANGE_REQUIRED',
+        message: 'Change your temporary password before using school data.',
+      });
+    }
+
     request.userPayload = {
       userId: user.id,
       email: user.email,
       tokenVersion: user.tokenVersion,
       isSaasAdmin: user.isSaasAdmin,
+      mustChangePassword: user.mustChangePassword,
       schoolId: decoded.schoolId,
       role: decoded.role,
     };

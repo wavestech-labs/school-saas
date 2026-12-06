@@ -138,6 +138,7 @@ jobs:
       - name: Seed Isolated Browser QA Accounts
         env:
           DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5432/school_saas?schema=public
+          QA_SEED_ALLOWED: 'true'
         run: pnpm --filter @school-saas/api exec tsx ../../scripts/seed-qa-accounts.ts
 
       - name: Run API and Web Browser Workflows

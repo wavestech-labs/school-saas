@@ -4333,7 +4333,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
 
       return reply.send({
         school,
-        academicYear: academicYear?.name || '2026-27',
+        academicYear: academicYear?.name || 'Not set',
         students: students.map((s) => ({
           id: s.id,
           cardType: 'STUDENT' as const,

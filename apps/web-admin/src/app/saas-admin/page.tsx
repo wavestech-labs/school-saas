@@ -80,6 +80,19 @@ export default function SaasAdminDashboard() {
     }
   };
 
+  const handlePlanChange = async (school: School, plan: string) => {
+    try {
+      await fetchWithAuth(`/v1/admin/schools/${school.id}/plan`, {
+        method: 'PATCH',
+        body: JSON.stringify({ plan }),
+      });
+      setSchools((previous) => previous.map((item) => item.id === school.id ? { ...item, plan } : item));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Plan change failed');
+      await loadSchools();
+    }
+  };
+
   const handleCreateSchool = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreating(true);
@@ -179,13 +192,13 @@ export default function SaasAdminDashboard() {
           </div>
           <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Active Subscriptions
+              Active Schools
             </div>
             <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">{activeCount}</div>
           </div>
           <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Suspended (Locked Out)
+              Suspended Schools
             </div>
             <div className="text-3xl font-extrabold text-rose-600 dark:text-rose-400 mt-2">{suspendedCount}</div>
           </div>
@@ -238,7 +251,7 @@ export default function SaasAdminDashboard() {
               <div>
                 <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">School Full Official Name</label>
                 <input
-                  type="text"
+                  type="password"
                   required
                   value={newName}
                   onChange={(e) => {
@@ -359,9 +372,16 @@ export default function SaasAdminDashboard() {
                         </td>
                         <td className="py-4 px-6 font-medium text-slate-900 dark:text-white">{school.name}</td>
                         <td className="py-4 px-6 text-xs text-slate-700 dark:text-slate-300">
-                          <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-300 dark:border-slate-700">
-                            {school.plan}
-                          </span>
+                          <select
+                            aria-label={`Subscription plan for ${school.name}`}
+                            value={school.plan}
+                            onChange={(event) => void handlePlanChange(school, event.target.value)}
+                            className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                          >
+                            <option value="STANDARD">STANDARD</option>
+                            <option value="PREMIUM">PREMIUM</option>
+                            <option value="ENTERPRISE">ENTERPRISE</option>
+                          </select>
                         </td>
                         <td className="py-4 px-6 font-mono text-xs text-slate-500 dark:text-slate-400">
                           {school.minAppVersion}

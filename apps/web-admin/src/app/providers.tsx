@@ -6,9 +6,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   OnlineGuardManager,
   OnlineGuardProvider,
+  useOnlineGuard,
 } from '@school-saas/online-guard';
-import { fetchWithAuth, getAuthToken, clearClientSession } from '@/lib/api';
+import { fetchWithAuth, getAuthToken } from '@/lib/api';
 import { ThemeProvider } from '@/lib/theme';
+
+function GuardedPageContent({ children, allowWhileLocked }: { children: React.ReactNode; allowWhileLocked: boolean }) {
+  const { isLocked } = useOnlineGuard();
+  if (isLocked && !allowWhileLocked) return null;
+  return <>{children}</>;
+}
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -47,8 +54,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
           const res = await fetchWithAuth<{ valid: boolean }>('/v1/session/verify');
           return res.valid;
         } catch {
-          // If session expired or token is invalid, clear stale credentials
-          clearClientSession();
+          // Keep credentials during a connection outage so the same session can
+          // be checked again when the service is reachable.
           return false;
         }
       },
@@ -62,7 +69,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <OnlineGuardProvider manager={guardManager} showOverlay={pathname !== '/login'}>
         <ThemeProvider>
-          {children}
+          <GuardedPageContent allowWhileLocked={pathname === '/login'}>
+            {children}
+          </GuardedPageContent>
         </ThemeProvider>
       </OnlineGuardProvider>
     </QueryClientProvider>

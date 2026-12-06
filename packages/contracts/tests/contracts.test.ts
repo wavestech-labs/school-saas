@@ -25,8 +25,8 @@ test('Contracts Validation Tests', async (t) => {
     const payload = {
       date: '2026-11-24',
       records: [
-        { studentId: '11111111-1111-1111-1111-111111111111', status: AttendanceStatus.PRESENT },
-        { studentId: '22222222-2222-2222-2222-222222222222', status: AttendanceStatus.ABSENT },
+        { studentId: '11111111-1111-4111-8111-111111111111', status: AttendanceStatus.PRESENT },
+        { studentId: '22222222-2222-4222-8222-222222222222', status: AttendanceStatus.ABSENT },
       ],
       idempotencyKey: 'idemp-bulk-test-01',
     };
@@ -37,7 +37,7 @@ test('Contracts Validation Tests', async (t) => {
   await t.test('BulkAttendanceRequestSchema rejects invalid date format', () => {
     const invalid = {
       date: '24-11-2026', // wrong format
-      records: [{ studentId: '11111111-1111-1111-1111-111111111111', status: AttendanceStatus.PRESENT }],
+      records: [{ studentId: '11111111-1111-4111-8111-111111111111', status: AttendanceStatus.PRESENT }],
       idempotencyKey: 'idemp-bulk-test-01',
     };
     const result = BulkAttendanceRequestSchema.safeParse(invalid);
@@ -46,9 +46,9 @@ test('Contracts Validation Tests', async (t) => {
 
   await t.test('FeeInvoiceItemSchema accepts stringified BigInt paise', () => {
     const invoice = {
-      id: '33333333-3333-3333-3333-333333333333',
-      studentId: '11111111-1111-1111-1111-111111111111',
-      academicYearId: '44444444-4444-4444-4444-444444444444',
+      id: '33333333-3333-4333-8333-333333333333',
+      studentId: '11111111-1111-4111-8111-111111111111',
+      academicYearId: '44444444-4444-4444-8444-444444444444',
       totalPaise: '5000000',
       paidPaise: '2000000',
       dueDate: '2026-12-01',

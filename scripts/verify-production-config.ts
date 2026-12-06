@@ -1,4 +1,5 @@
 import { URL } from 'node:url';
+import { isIP } from 'node:net';
 
 const problems: string[] = [];
 const required = (name: string) => {
@@ -17,33 +18,47 @@ if (jwtSecret.length < 32 || /change.?me|fallback|example|test.?secret|default|r
 const schemaDatabase = required('DATABASE_URL');
 const appDatabase = required('APP_DATABASE_URL');
 const migratorDatabase = required('MIGRATOR_DATABASE_URL');
-let appDbName = '';
-let migratorDbName = '';
-try {
-  const schemaUrl = new URL(schemaDatabase);
-  if (decodeURIComponent(schemaUrl.username) !== 'saas_migrator') problems.push('DATABASE_URL must use the saas_migrator role for schema operations.');
-  if (decodeURIComponent(schemaUrl.password).length < 24 || /password|secret|postgres/i.test(decodeURIComponent(schemaUrl.password))) problems.push('DATABASE_URL must use a unique database password (at least 24 characters).');
-  appDbName = schemaUrl.pathname;
-} catch { problems.push('DATABASE_URL must be a valid PostgreSQL URL.'); }
-try {
-  const appUrl = new URL(appDatabase);
-  if (decodeURIComponent(appUrl.username) !== 'saas_app') problems.push('APP_DATABASE_URL must use the restricted saas_app database role.');
-  if (decodeURIComponent(appUrl.password).length < 24 || /password|secret|postgres/i.test(decodeURIComponent(appUrl.password))) problems.push('APP_DATABASE_URL must use a unique database password (at least 24 characters).');
-  if (appDbName && appUrl.pathname !== appDbName) problems.push('APP_DATABASE_URL and DATABASE_URL must target the same database.');
-} catch { problems.push('APP_DATABASE_URL must be a valid PostgreSQL URL.'); }
-try {
-  const migratorUrl = new URL(migratorDatabase);
-  if (decodeURIComponent(migratorUrl.username) !== 'saas_migrator') problems.push('MIGRATOR_DATABASE_URL must use the saas_migrator role.');
-  if (decodeURIComponent(migratorUrl.password).length < 24 || /password|secret|postgres/i.test(decodeURIComponent(migratorUrl.password))) problems.push('MIGRATOR_DATABASE_URL must use a unique database password (at least 24 characters).');
-  if (appDbName && migratorUrl.pathname !== appDbName) problems.push('MIGRATOR_DATABASE_URL and DATABASE_URL must target the same database.');
-} catch { problems.push('MIGRATOR_DATABASE_URL must be a valid PostgreSQL URL.'); }
+function parseDatabaseUrl(name: string, value: string, expectedRole: string) {
+  try {
+    const parsed = new URL(value);
+    if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
+      problems.push(`${name} must use PostgreSQL.`);
+    }
+    const username = decodeURIComponent(parsed.username);
+    const roleMatches = username === expectedRole || new RegExp(`^${expectedRole}\\.[a-z0-9]{20}$`).test(username);
+    if (!roleMatches) {
+      problems.push(`${name} must use the ${expectedRole} role (with the Supabase project suffix when using its pooler).`);
+    }
+    const password = decodeURIComponent(parsed.password);
+    if (password.length < 24 || /password|secret|postgres/i.test(password)) {
+      problems.push(`${name} must use a unique database password (at least 24 characters).`);
+    }
+    if (!['require', 'verify-ca', 'verify-full'].includes(parsed.searchParams.get('sslmode')?.toLowerCase() || '')) {
+      problems.push(`${name} must require TLS using sslmode=require, verify-ca, or verify-full.`);
+    }
+    return parsed;
+  } catch {
+    problems.push(`${name} must be a valid PostgreSQL URL.`);
+    return null;
+  }
+}
+
+const schemaUrl = parseDatabaseUrl('DATABASE_URL', schemaDatabase, 'saas_migrator');
+const appUrl = parseDatabaseUrl('APP_DATABASE_URL', appDatabase, 'saas_app');
+const migratorUrl = parseDatabaseUrl('MIGRATOR_DATABASE_URL', migratorDatabase, 'saas_migrator');
+if (schemaUrl && appUrl && appUrl.pathname !== schemaUrl.pathname) {
+  problems.push('APP_DATABASE_URL and DATABASE_URL must target the same database.');
+}
+if (schemaUrl && migratorUrl && migratorUrl.pathname !== schemaUrl.pathname) {
+  problems.push('MIGRATOR_DATABASE_URL and DATABASE_URL must target the same database.');
+}
 
 const webOrigins = required('CORS_ORIGINS').split(',').map((origin) => origin.trim()).filter(Boolean);
 if (webOrigins.length === 0) problems.push('CORS_ORIGINS must contain at least one web origin.');
 for (const origin of webOrigins) {
   try {
     const parsed = new URL(origin);
-    if (parsed.protocol !== 'https:' || parsed.pathname !== '/' || parsed.search || parsed.hash || /localhost|127\.0\.0\.1|0\.0\.0\.0/i.test(parsed.hostname)) {
+    if (parsed.protocol !== 'https:' || isIP(parsed.hostname) || /(^|\.)localhost$|\.local$/i.test(parsed.hostname) || parsed.pathname !== '/' || parsed.search || parsed.hash) {
       problems.push(`CORS origin must be a production HTTPS origin: ${origin}`);
     }
   } catch { problems.push(`Invalid CORS origin: ${origin}`); }
@@ -65,10 +80,35 @@ if (apiUrl === '/api') {
   try { if (new URL(apiUrl).protocol !== 'https:') problems.push('NEXT_PUBLIC_API_URL must use HTTPS in production.'); }
   catch { problems.push('NEXT_PUBLIC_API_URL must be /api or a valid HTTPS URL.'); }
 }
-for (const name of ['VITE_API_URL', 'EXPO_PUBLIC_API_URL', 'WEB_APP_URL']) {
-  const value = required(name);
-  try { if (new URL(value).protocol !== 'https:') problems.push(`${name} must use HTTPS in production.`); }
-  catch { problems.push(`${name} must be a valid HTTPS URL.`); }
+
+const webAppUrl = required('WEB_APP_URL');
+let webOrigin = '';
+try {
+  const parsed = new URL(webAppUrl);
+  if (parsed.protocol !== 'https:') problems.push('WEB_APP_URL must use HTTPS in production.');
+  webOrigin = parsed.origin;
+} catch { problems.push('WEB_APP_URL must be a valid HTTPS URL.'); }
+
+const desktopAppUrl = required('VITE_APP_URL');
+try {
+  const parsed = new URL(desktopAppUrl);
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (
+    parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.pathname !== '/' ||
+    parsed.search || parsed.hash || isIP(hostname) || /(^|\.)localhost$|\.local$/i.test(hostname)
+  ) {
+    problems.push('VITE_APP_URL must be a bare public HTTPS origin for the school ERP website.');
+  }
+  if (webOrigin && parsed.origin !== webOrigin) {
+    problems.push('VITE_APP_URL and WEB_APP_URL must use the same web application origin.');
+  }
+} catch { problems.push('VITE_APP_URL must be a valid HTTPS origin.'); }
+
+for (const name of ['VITE_API_URL', 'EXPO_PUBLIC_API_URL']) {
+  const value = process.env[name]?.trim();
+  if (!value) continue; // These clients are optional and are not part of the first Windows/web release.
+  try { if (new URL(value).protocol !== 'https:') problems.push(`${name} must use HTTPS in production when configured.`); }
+  catch { problems.push(`${name} must be a valid HTTPS URL when configured.`); }
 }
 
 if (problems.length > 0) {

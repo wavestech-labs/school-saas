@@ -6,9 +6,45 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 
 export async function adminRoutes(fastify: FastifyInstance) {
+  const subscriptionPlans = new Set(['STANDARD', 'PREMIUM', 'ENTERPRISE']);
+  const schoolIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
   // Enforce SaaS Admin authentication on all routes in this plugin
   fastify.addHook('preHandler', authenticateToken);
   fastify.addHook('preHandler', requireSaasAdmin);
+
+  const updateSchoolWithAudit = async (
+    schoolId: string,
+    actorUserId: string,
+    action: string,
+    changes: { status?: string; plan?: string; minAppVersion?: string },
+  ) => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.current_school_id', ${schoolId}, true)`;
+    const previous = await tx.school.findUnique({ where: { id: schoolId } });
+    if (!previous) return null;
+
+    const changed = Object.entries(changes).some(([key, value]) => (previous as unknown as Record<string, unknown>)[key] !== value);
+    if (!changed) return previous;
+
+    const school = await tx.school.update({ where: { id: schoolId }, data: changes });
+    const details: Record<string, { from: string; to: string }> = {};
+    if (changes.status !== undefined) details.status = { from: previous.status, to: changes.status };
+    if (changes.plan !== undefined) details.plan = { from: previous.plan, to: changes.plan };
+    if (changes.minAppVersion !== undefined) {
+      details.minAppVersion = { from: previous.minAppVersion, to: changes.minAppVersion };
+    }
+    await tx.auditLog.create({
+      data: {
+        schoolId,
+        actorUserId,
+        action,
+        entityType: 'schools',
+        entityId: schoolId,
+        details,
+      },
+    });
+    return school;
+  });
 
   // GET /v1/admin/schools
   fastify.get('/schools', async (request, reply) => {
@@ -58,6 +94,9 @@ export async function adminRoutes(fastify: FastifyInstance) {
     const ownerEmail = (body.ownerEmail || `admin@${schoolCode}.edu`).trim().toLowerCase();
     if (schoolCode.length > 64 || schoolName.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
       return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'School code, name, or owner email is invalid.' });
+    }
+    if (body.plan !== undefined && !subscriptionPlans.has(body.plan)) {
+      return reply.status(400).send({ error: 'INVALID_PLAN', message: 'Choose STANDARD, PREMIUM, or ENTERPRISE.' });
     }
     const suppliedOwnerPassword = body.ownerPassword?.trim();
     if (suppliedOwnerPassword && (
@@ -197,33 +236,66 @@ export async function adminRoutes(fastify: FastifyInstance) {
   // PATCH /v1/admin/schools/:id/status
   fastify.patch('/schools/:id/status', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const { status } = request.body as { status: 'ACTIVE' | 'SUSPENDED' };
+    const { status } = (request.body || {}) as { status?: 'ACTIVE' | 'SUSPENDED' };
 
-    if (!['ACTIVE', 'SUSPENDED'].includes(status)) {
+    if (!schoolIdPattern.test(id)) {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
+    }
+    if (status !== 'ACTIVE' && status !== 'SUSPENDED') {
       return reply.status(400).send({ error: 'INVALID_STATUS', message: 'Status must be ACTIVE or SUSPENDED' });
     }
 
-    const school = await prisma.school.update({
-      where: { id },
-      data: { status },
-    });
+    const school = await updateSchoolWithAudit(
+      id,
+      request.userPayload!.userId,
+      'SCHOOL_STATUS_UPDATED',
+      { status },
+    );
+    if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
 
+    return reply.send({ school });
+  });
+
+  // PATCH /v1/admin/schools/:id/plan
+  fastify.patch('/schools/:id/plan', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { plan } = (request.body || {}) as { plan?: string };
+    if (!schoolIdPattern.test(id)) {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
+    }
+    if (!plan || !subscriptionPlans.has(plan)) {
+      return reply.status(400).send({ error: 'INVALID_PLAN', message: 'Choose STANDARD, PREMIUM, or ENTERPRISE.' });
+    }
+
+    const school = await updateSchoolWithAudit(
+      id,
+      request.userPayload!.userId,
+      'SCHOOL_PLAN_UPDATED',
+      { plan },
+    );
+    if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
     return reply.send({ school });
   });
 
   // PATCH /v1/admin/schools/:id/version
   fastify.patch('/schools/:id/version', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const { minAppVersion } = request.body as { minAppVersion: string };
+    const { minAppVersion } = (request.body || {}) as { minAppVersion?: string };
 
-    if (!minAppVersion) {
-      return reply.status(400).send({ error: 'MISSING_VERSION', message: 'minAppVersion is required' });
+    if (!schoolIdPattern.test(id)) {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
+    }
+    if (typeof minAppVersion !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(minAppVersion)) {
+      return reply.status(400).send({ error: 'INVALID_VERSION', message: 'minAppVersion must use semantic version format, such as 1.0.0.' });
     }
 
-    const school = await prisma.school.update({
-      where: { id },
-      data: { minAppVersion },
-    });
+    const school = await updateSchoolWithAudit(
+      id,
+      request.userPayload!.userId,
+      'SCHOOL_MIN_APP_VERSION_UPDATED',
+      { minAppVersion },
+    );
+    if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
 
     return reply.send({ school });
   });

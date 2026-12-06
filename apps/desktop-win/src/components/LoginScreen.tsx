@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { saveAuthTokenSecure } from '../lib/secureStorage.js';
+import { getApiBase } from '../lib/api.js';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: {
     id: string;
     email: string;
     isSaasAdmin: boolean;
+    mustChangePassword: boolean;
     memberships: Array<{ schoolId: string; schoolName: string; role: string }>;
   }) => Promise<void>;
 }
@@ -21,7 +23,7 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     setLoading(true);
 
     try {
-      const res = await fetch('http://localhost:4000/v1/auth/login', {
+      const res = await fetch(`${getApiBase()}/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

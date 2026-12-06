@@ -167,7 +167,7 @@ export const NotificationJobSchema = z.object({
   recipientPhone: z.string().optional(),
   title: z.string(),
   body: z.string(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 
 export type IssueTransferCertificateInput = z.infer<typeof IssueTransferCertificateSchema>;

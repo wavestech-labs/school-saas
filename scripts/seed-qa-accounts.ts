@@ -17,6 +17,10 @@ import { SchoolRole } from '@school-saas/contracts';
 const prisma = new PrismaClient();
 
 export async function seedQaAccounts() {
+  if (process.env.QA_SEED_ALLOWED !== 'true') {
+    throw new Error('QA seeding is disabled. Set QA_SEED_ALLOWED=true only for an isolated test database.');
+  }
+
   console.log('=================================================================');
   console.log(' SEEDING COMPREHENSIVE QA TEST ACCOUNTS & ISOLATED SCHOOLS');
   console.log('=================================================================');

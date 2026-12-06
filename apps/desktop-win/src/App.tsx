@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { OnlineGuardManager, OnlineGuardProvider } from '@school-saas/online-guard';
+import { OnlineGuardManager, OnlineGuardProvider, useOnlineGuard } from '@school-saas/online-guard';
 import { LoginScreen } from './components/LoginScreen.js';
 import { SchoolSelector } from './components/SchoolSelector.js';
 import { DesktopDashboard } from './components/DesktopDashboard.js';
+import { PasswordChangeScreen } from './components/PasswordChangeScreen.js';
 import { fetchWithDesktopAuth, setActiveSchoolId } from './lib/api.js';
 import { clearAuthTokenSecure, getAuthTokenSecure } from './lib/secureStorage.js';
 
@@ -11,7 +12,44 @@ interface UserState {
   id: string;
   email: string;
   isSaasAdmin: boolean;
+  mustChangePassword: boolean;
   memberships: Array<{ schoolId: string; schoolName: string; role: string }>;
+}
+
+function DesktopScreens({
+  user,
+  selectedSchoolId,
+  onLoginSuccess,
+  onSelectSchool,
+  onLogout,
+  onRequiredPasswordChanged,
+}: {
+  user: UserState | null;
+  selectedSchoolId: string | null;
+  onLoginSuccess: (user: UserState) => Promise<void>;
+  onSelectSchool: (schoolId: string) => void;
+  onLogout: () => Promise<void>;
+  onRequiredPasswordChanged: () => Promise<void>;
+}) {
+  const { isLocked } = useOnlineGuard();
+  if (isLocked) return null;
+
+  if (!user) return <LoginScreen onLoginSuccess={onLoginSuccess} />;
+  if (user.mustChangePassword) {
+    return <PasswordChangeScreen email={user.email} onComplete={onRequiredPasswordChanged} />;
+  }
+  if (!selectedSchoolId) {
+    return <SchoolSelector memberships={user.memberships} onSelectSchool={onSelectSchool} />;
+  }
+
+  const activeMembership = user.memberships.find((membership) => membership.schoolId === selectedSchoolId);
+  return (
+    <DesktopDashboard
+      user={user}
+      schoolName={activeMembership?.schoolName || 'School Dashboard'}
+      onLogout={onLogout}
+    />
+  );
 }
 
 export function App() {
@@ -67,7 +105,7 @@ export function App() {
         sessionExpected.current = true;
         const session = await fetchWithDesktopAuth<{
           valid: boolean;
-          user: { id: string; email: string; isSaasAdmin: boolean };
+          user: { id: string; email: string; isSaasAdmin: boolean; mustChangePassword: boolean };
           memberships: Array<{ schoolId: string; schoolName: string; role: string }>;
         }>('/v1/session/verify');
         if (!session.valid) throw new Error('Session expired');
@@ -130,25 +168,26 @@ export function App() {
     }
   };
 
-  const activeMembership = user?.memberships.find((m) => m.schoolId === selectedSchoolId);
+  const handleRequiredPasswordChanged = async () => {
+    sessionExpected.current = false;
+    await clearAuthTokenSecure();
+    setUser(null);
+    setSelectedSchoolId(null);
+    setActiveSchoolId(null);
+    queryClient.clear();
+  };
 
   return (
     <QueryClientProvider client={queryClient}>
       <OnlineGuardProvider manager={guardManager} showOverlay={true}>
-        {!user ? (
-          <LoginScreen onLoginSuccess={handleLoginSuccess} />
-        ) : !selectedSchoolId ? (
-          <SchoolSelector
-            memberships={user.memberships}
-            onSelectSchool={handleSelectSchool}
-          />
-        ) : (
-          <DesktopDashboard
-            user={user}
-            schoolName={activeMembership?.schoolName || 'School Dashboard'}
-            onLogout={handleLogout}
-          />
-        )}
+        <DesktopScreens
+          user={user}
+          selectedSchoolId={selectedSchoolId}
+          onLoginSuccess={handleLoginSuccess}
+          onSelectSchool={handleSelectSchool}
+          onLogout={handleLogout}
+          onRequiredPasswordChanged={handleRequiredPasswordChanged}
+        />
       </OnlineGuardProvider>
     </QueryClientProvider>
   );

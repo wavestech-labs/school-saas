@@ -1,7 +1,16 @@
 import { clearAuthTokenSecure, getAuthTokenSecure, getRefreshTokenSecure, saveAuthTokenSecure } from './secureStorage.js';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+export const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:4000' : ''))
+  .trim()
+  .replace(/\/+$/, '');
 let activeSchoolId: string | null = null;
+
+export function getApiBase(): string {
+  if (!API_BASE) {
+    throw new Error('School server address is not configured. Install a correctly configured desktop build.');
+  }
+  return API_BASE;
+}
 
 export function setActiveSchoolId(id: string | null) {
   activeSchoolId = id;
@@ -15,7 +24,7 @@ async function refreshAccessToken(): Promise<boolean> {
   const refreshToken = await getRefreshTokenSecure();
   if (!refreshToken) return false;
   try {
-    const response = await fetch(`${API_BASE}/v1/auth/refresh`, {
+  const response = await fetch(`${getApiBase()}/v1/auth/refresh`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }),
     });
     if (!response.ok) return false;
@@ -43,7 +52,7 @@ export async function fetchWithDesktopAuth<T>(path: string, options: RequestInit
     headers['x-school-id'] = schoolId;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     ...options,
     headers,
   });

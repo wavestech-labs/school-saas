@@ -7,6 +7,13 @@ import { authenticateToken } from '../plugins/auth.js';
 import { UserTokenPayload } from '../types.js';
 import { sendMailIfConfigured, isSmtpConfigured } from '../lib/mailer.js';
 
+function isStrongPassword(password: string | undefined): password is string {
+  return Boolean(
+    password && password.length >= 12 && /[a-z]/.test(password) && /[A-Z]/.test(password) &&
+    /\d/.test(password) && /[^A-Za-z0-9]/.test(password),
+  );
+}
+
 export async function authRoutes(fastify: FastifyInstance) {
   // POST /v1/auth/login
   fastify.post('/login', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request, reply) => {
@@ -135,7 +142,7 @@ export async function authRoutes(fastify: FastifyInstance) {
         schoolId?: string;
       }>(parseResult.data.refreshToken);
 
-      if (decoded.tokenType && decoded.tokenType !== 'refresh') {
+      if (decoded.tokenType !== 'refresh') {
         return reply.status(401).send({ error: 'INVALID_TOKEN_TYPE', message: 'Invalid refresh token type' });
       }
 
@@ -237,10 +244,10 @@ export async function authRoutes(fastify: FastifyInstance) {
   // POST /v1/auth/reset-password
   fastify.post('/reset-password', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request, reply) => {
     const body = request.body as { token?: string; newPassword?: string };
-    if (!body?.token || !body?.newPassword || body.newPassword.length < 8) {
+    if (!body?.token || !isStrongPassword(body?.newPassword)) {
       return reply.status(400).send({
         error: 'VALIDATION_ERROR',
-        message: 'Valid reset token and new password (min 8 characters) are required.',
+        message: 'New password must be at least 12 characters and include uppercase, lowercase, number, and symbol.',
       });
     }
 
@@ -259,7 +266,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
-    const newHash = await bcrypt.hash(body.newPassword, 10);
+    const newHash = await bcrypt.hash(body.newPassword, 12);
     await prisma.user.update({
       where: { id: user.id },
       data: {

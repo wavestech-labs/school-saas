@@ -102,7 +102,7 @@ export function LockOverlay({ reason, connectionState = 'SERVER_UNAVAILABLE', on
             lineHeight: 1.5,
           }}
         >
-          In accordance with strict online-only security policies, in-memory student records and sensitive administrative caches have been purged. Backend connectivity and credentials must be re-verified before records can be accessed.
+          School screens are hidden and cached queries are cleared. The online service must verify your session again before you can continue.
         </p>
 
         <div
@@ -120,7 +120,7 @@ export function LockOverlay({ reason, connectionState = 'SERVER_UNAVAILABLE', on
         >
           <div><strong>DIAGNOSTIC:</strong> {reason}</div>
           <div style={{ marginTop: '0.25rem', color: '#64748b' }}>
-            STATE: {connectionState} • DISK_PII_PURGED: TRUE
+            STATE: {connectionState} • SCHOOL_SCREENS: HIDDEN
           </div>
         </div>
 
