@@ -92,8 +92,7 @@ export async function attendanceRoutes(fastify: FastifyInstance) {
           ON CONFLICT (school_id, student_id, attendance_date)
           DO UPDATE SET
             status = EXCLUDED.status,
-            marked_by = EXCLUDED.marked_by,
-            idempotency_key = EXCLUDED.idempotency_key;
+            marked_by = EXCLUDED.marked_by;
         `;
         return { invalidStudent: false as const, count };
       });
