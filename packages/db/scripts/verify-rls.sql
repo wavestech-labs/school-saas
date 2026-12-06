@@ -52,4 +52,23 @@ JOIN information_schema.columns col
 WHERE n.nspname = 'public'
   AND col.column_name = 'school_id'
   AND c.relname NOT IN ('school_memberships')
-  AND (c.relrowsecurity IS NOT TRUE OR c.relforcerowsecurity IS NOT TRUE);
+  AND (c.relrowsecurity IS NOT TRUE OR c.relforcerowsecurity IS NOT TRUE)
+
+UNION ALL
+
+-- Fail if a tenant policy re-evaluates the stable request context per row.
+-- The scalar subquery lets PostgreSQL cache this lookup once per statement.
+SELECT 'unoptimized_tenant_rls_policy:' || t.table_name AS unprotected_table
+FROM expected_tables t
+WHERE NOT EXISTS (
+  SELECT 1 FROM core_tables core WHERE core.table_name = t.table_name
+)
+  AND NOT EXISTS (
+  SELECT 1
+  FROM pg_policies p
+  WHERE p.schemaname = 'public'
+    AND p.tablename = t.table_name
+    AND p.policyname = 'tenant_isolation_policy'
+    AND lower(coalesce(p.qual, '')) LIKE '%select%current_setting%'
+    AND lower(coalesce(p.with_check, '')) LIKE '%select%current_setting%'
+);
