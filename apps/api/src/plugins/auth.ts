@@ -100,7 +100,7 @@ export async function requireActiveSchool(request: FastifyRequest, reply: Fastif
   if (school.status === 'SUSPENDED') {
     return reply.status(403).send({
       error: 'SCHOOL_SUSPENDED',
-      message: 'School subscription has been suspended or expired',
+      message: 'School access is suspended. Contact your Main Admin.',
     });
   }
 
