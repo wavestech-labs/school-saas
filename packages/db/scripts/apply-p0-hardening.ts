@@ -18,7 +18,7 @@ async function main() {
     console.log('Applying setup-rls.sql...');
     const rlsSql = fs.readFileSync(path.resolve(process.cwd(), 'scripts/setup-rls.sql'), 'utf-8');
     await client.query(rlsSql);
-    console.log('✓ setup-rls.sql applied (25 tenant tables protected + audit_logs append-only).');
+    console.log('✓ setup-rls.sql applied (tenant isolation, core-table access, and direct API access rules).');
 
     console.log('Applying setup-constraints.sql...');
     const constraintsSql = fs.readFileSync(
@@ -28,36 +28,61 @@ async function main() {
     await client.query(constraintsSql);
     console.log('✓ setup-constraints.sql applied (CHECK constraints + single current academic year index).');
 
-    // Verify all 25 tenant tables have relrowsecurity = true and relforcerowsecurity = true
+    // Verify every application table has RLS enabled and forced.
     const verifyRes = await client.query<{
-      relname: string;
-      relrowsecurity: boolean;
-      relforcerowsecurity: boolean;
+      table_name: string;
+      relrowsecurity: boolean | null;
+      relforcerowsecurity: boolean | null;
     }>(`
-      SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
-      FROM pg_class c
-      JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public'
-        AND c.relkind = 'r'
-        AND c.relname IN (
-          'academic_years', 'school_campuses', 'school_classes', 'class_sections', 'class_subjects',
-          'students', 'guardians', 'student_guardians', 'student_enrollments', 'student_promotions',
-          'attendance_records', 'fee_invoices', 'audit_logs', 'exam_terms', 'subjects',
-          'exam_assessments', 'student_marks', 'transfer_certificates', 'fee_heads',
-          'fee_invoice_items', 'fee_structures', 'fee_payments', 'roles', 'user_roles', 'notifications'
-        )
-      ORDER BY c.relname;
+      WITH expected(table_name) AS (
+        VALUES
+          ('schools'), ('users'), ('school_memberships'), ('academic_years'),
+          ('school_classes'), ('class_sections'), ('class_subjects'), ('students'),
+          ('guardians'), ('student_guardians'), ('attendance_records'), ('fee_invoices'),
+          ('audit_logs'), ('exam_terms'), ('subjects'), ('exam_assessments'),
+          ('student_marks'), ('transfer_certificates'), ('fee_heads'),
+          ('fee_invoice_items'), ('fee_structures'), ('fee_payments'),
+          ('school_campuses'), ('student_enrollments'), ('student_promotions'),
+          ('roles'), ('permissions'), ('role_permissions'), ('user_roles'), ('notifications')
+      )
+      SELECT expected.table_name, c.relrowsecurity, c.relforcerowsecurity
+      FROM expected
+      LEFT JOIN pg_namespace n ON n.nspname = 'public'
+      LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = expected.table_name AND c.relkind = 'r'
+      ORDER BY expected.table_name;
     `);
 
-    console.log(`\nVerified RLS flags on ${verifyRes.rows.length} tenant tables:`);
+    console.log(`\nVerified RLS flags on ${verifyRes.rows.length} application tables:`);
     for (const row of verifyRes.rows) {
       if (!row.relrowsecurity || !row.relforcerowsecurity) {
-        throw new Error(`RLS NOT FORCED on ${row.relname}`);
+        throw new Error(`RLS NOT FORCED on ${row.table_name}`);
       }
-      console.log(`  ✓ ${row.relname}: RLS=${row.relrowsecurity}, FORCE=${row.relforcerowsecurity}`);
+      console.log(`  ✓ ${row.table_name}: RLS=${row.relrowsecurity}, FORCE=${row.relforcerowsecurity}`);
     }
-    if (verifyRes.rows.length !== 25) {
-      throw new Error(`Expected 25 tenant tables, found ${verifyRes.rows.length}`);
+    if (verifyRes.rows.length !== 30) {
+      throw new Error(`Expected 30 application tables, found ${verifyRes.rows.length}`);
+    }
+
+    const publicApiGrants = await client.query<{ grantee: string; table_name: string; privilege_type: string }>(`
+      SELECT grantee, table_name, privilege_type
+      FROM information_schema.role_table_grants
+      WHERE table_schema = 'public'
+        AND grantee IN ('anon', 'authenticated', 'service_role');
+    `);
+    if (publicApiGrants.rowCount) {
+      throw new Error(`Found ${publicApiGrants.rowCount} direct Supabase API table grants.`);
+    }
+
+    const corePolicies = await client.query<{ count: number }>(`
+      SELECT count(DISTINCT tablename)::int AS count
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND policyname = 'saas_app_backend_access'
+        AND 'saas_app' = ANY(roles)
+        AND tablename IN ('schools', 'users', 'school_memberships', 'permissions', 'role_permissions');
+    `);
+    if (corePolicies.rows[0]?.count !== 5) {
+      throw new Error(`Expected 5 trusted API policies on core tables, found ${corePolicies.rows[0]?.count ?? 0}`);
     }
   } finally {
     client.release();

@@ -13,7 +13,7 @@ This runbook describes the release steps the repository supports. It does not as
 ## 2. Database roles and schema changes
 
 - `saas_app` is the API runtime role. It must remain `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS` and must not own tenant tables.
-- `saas_migrator` owns the application schema and applies Prisma migrations. It must remain non-superuser and `NOBYPASSRLS`.
+- `saas_migrator` owns application tables and applies Prisma migrations. It must remain non-superuser and `NOBYPASSRLS`; the Supabase-managed `public` schema keeps its existing owner.
 - `SEED_DATABASE_URL` and `TEST_DATABASE_URL` are privileged local/CI-only connections. Never set either in an application runtime deployment.
 - `packages/db/scripts/setup-roles.sql` contains local-only sample role passwords for Docker/CI. Provision unique production passwords out of band and do not use those sample passwords.
 - For the new Waves production database, the reviewed initial schema and hardening are already applied through Supabase. After provisioning the restricted migrator, mark the existing baseline with `prisma migrate resolve --applied 20261130150000_initial`; do not replay the initial migration. Confirm `prisma migrate status` and `verify-rls.sql` before starting the API. For a new empty database, use the reviewed migration and hardening scripts as the migrator.

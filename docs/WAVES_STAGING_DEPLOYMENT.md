@@ -23,7 +23,8 @@
 - Region: Mumbai (`ap-south-1`)
 - Project status: healthy; quoted at $0/month at creation
 - Schema: reviewed initial schema applied; 30 empty application tables
-- Security: forced RLS verified on all 30 tables, no table grants to Supabase `anon` or `authenticated`, and explicit deny policies on the five formerly unprotected tables
+- Security: forced RLS verified on all 30 tables; no direct table grants to Supabase `anon`, `authenticated`, or unused `service_role`; explicit deny policies on the five formerly unprotected tables
+- Roles: `saas_migrator` owns the 30 app tables; `saas_app` has runtime table access with audit-log updates/deletes blocked. Both remain `NOLOGIN` until managed passwords are available. Future table grants default only to `saas_app`.
 - Integrity: all six configured financial and marks constraints are present
 - Credentials: restricted `saas_migrator` and `saas_app` role shells exist as `NOLOGIN`; no production passwords or application credentials are configured
 - Backend access: role-specific RLS policies are ready on the core login and permission tables; the browser-facing Supabase API roles have no table grants
@@ -35,7 +36,7 @@ Treat this Supabase project as staging only; do not point production data at it.
 ## 1. Database credentials and roles
 
 1. In the Waves Supabase dashboard, set a new database password for the `postgres` account. The previous generated password was not retained. Keep the new password in the Waves password manager; do not send it in chat.
-2. Create unique, high-entropy passwords for the `saas_migrator` and `saas_app` roles. Use the SQL in `packages/db/scripts/setup-roles.sql` as a reference, but **do not run that file unmodified**: its passwords are local Docker/CI samples. Substitute the two managed secrets in a temporary copy or execute the role statements in Supabase SQL Editor. Preserve `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`, the schema ownership, grants, and default privileges.
+2. Create unique, high-entropy passwords for the `saas_migrator` and `saas_app` roles. Use the SQL in `packages/db/scripts/setup-roles.sql` as a reference, but **do not run that file unmodified**: its passwords are local Docker/CI samples. Substitute the two managed secrets in a temporary copy or execute the role statements in Supabase SQL Editor. Preserve `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`, application table ownership, limited schema grants, runtime grants, and default privileges. Keep Supabase's `public` schema owner unchanged.
 3. Build the connection strings from the Waves Supabase Connect panel. Prefer the session pooler for migration operations and the provider-recommended pooled connection for Vercel runtime. Keep passwords URL-encoded.
 
 ## 2. Verify the reviewed schema
