@@ -37,6 +37,8 @@ Updated 6 December 2026. This is a plain-language status for the first school re
 
 ## Access note
 
-The current browser session shows a personal Vercel account, not the approved Waves Chrome session. Do not change Vercel or Supabase settings from that personal session. GitHub repo access was verified using the saved Waves identity; the shared active GitHub login remains personal.
+The current browser session shows a personal Vercel account, not the approved Waves Chrome session. The connected Supabase tool lists only the personal `Saransh Rai` organization, not the approved Waves Technologies organization. No production project was created and no Supabase settings were changed. Do not switch the shared connector or use the personal organization for this project. Reconnect the Supabase tool with Waves Technologies or provide the approved Waves session before creating production resources. GitHub repo access was verified using the saved Waves identity; the shared active GitHub login remains personal.
+
+Use HTTPS for the ERP website. Plain HTTP does not protect sign-in details or school data and will appear insecure in modern browsers.
 
 See [Waves staging deployment](WAVES_STAGING_DEPLOYMENT.md) and [operations runbook](OPERATIONS_RUNBOOK.md) for the operator steps. Never put credentials in this document or in chat.
