@@ -251,7 +251,7 @@ export default function SaasAdminDashboard() {
               <div>
                 <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">School Full Official Name</label>
                 <input
-                  type="password"
+                  type="text"
                   required
                   value={newName}
                   onChange={(e) => {
@@ -311,7 +311,8 @@ export default function SaasAdminDashboard() {
                   Initial Temporary Password (Optional)
                 </label>
                 <input
-                  type="text"
+                  type="password"
+                  autoComplete="new-password"
                   value={ownerPassword}
                   onChange={(e) => setOwnerPassword(e.target.value)}
                   placeholder="Leave empty for auto-generated secure password"
