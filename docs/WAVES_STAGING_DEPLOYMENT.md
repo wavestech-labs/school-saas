@@ -14,7 +14,21 @@
 - Vercel projects: `school-saas` (web) and `school-saas-api` (API); both are dedicated school projects, separate from `waves-platform`
 - Verified deployment identity: prior commits authored as `wavestech-labs` with `wavestech.devops@gmail.com` passed both Vercel project checks; recent commits authored as `wavestechnology-co` were blocked. Keep this identity repo-local and use it for future release commits.
 - Local Vercel CLI: authenticated to a non-Waves account; do not use it for this checkout. The current `.vercel/project.json` is stale and points to a personal project.
-- Vercel connector: currently authenticated as a personal account; do not use it for this project. The Waves Chrome session must be connected before Vercel or Supabase dashboard changes.
+- Vercel connector: currently authenticated as a personal account; do not use it for this project. The Supabase connector has a separate Waves connection; Vercel still needs authorized Waves team access.
+
+## Current Waves production database
+
+- Project: `school-saas-production`
+- Project reference: `glnpzsbtjuyswwnpksmn`
+- Region: Mumbai (`ap-south-1`)
+- Project status: healthy; quoted at $0/month at creation
+- Schema: reviewed initial schema applied; 30 empty application tables
+- Security: forced RLS verified on all 30 tables, no table grants to Supabase `anon` or `authenticated`, and explicit deny policies on the five formerly unprotected tables
+- Integrity: all six configured financial and marks constraints are present
+- Credentials: restricted `saas_migrator` and `saas_app` role shells exist as `NOLOGIN`; no production passwords or application credentials are configured
+- Backend access: role-specific RLS policies are ready on the core login and permission tables; the browser-facing Supabase API roles have no table grants
+- Migration tracking: Supabase records five dashboard migrations, but `public._prisma_migrations` does not exist. After creating the restricted migrator login and setting `MIGRATOR_DATABASE_URL`, run `prisma migrate resolve --applied 20261130150000_initial`, then verify the baseline before running future migrations. Do not run the initial migration again.
+- Data: the project is empty and must remain separate from `school-saas-staging` and `waves-platform`.
 
 Treat this Supabase project as staging only; do not point production data at it. The reviewed initial migration was applied transactionally in the Waves SQL Editor because the generated database password was unavailable. The SQL created the canonical Prisma migration-history row, schema constraints, and forced tenant RLS. A follow-up read-only query confirmed 30 application tables, all 25 expected forced-RLS tables, and one matching completed migration record. Reconcile this dashboard-applied state with the restricted migrator role before the next schema change.
 
@@ -74,4 +88,4 @@ After configuring the database and Vercel secrets:
 4. Run role-specific smoke flows, tenant-isolation checks, password-reset email delivery, and a backup/restore rehearsal against staging.
 5. Review the verified URL and deployment status before promoting or sharing the link.
 
-The project is not launch-ready until the production database, SMTP, backups, client-domain deployment, Windows installer, and live role-specific checks above have passed. The current Waves staging project is not the production database.
+The project is not launch-ready until production database credentials and Prisma migration tracking, SMTP, backups, client-domain deployment, Windows installer, and live role-specific checks above have passed. The Waves staging project is not the production database.

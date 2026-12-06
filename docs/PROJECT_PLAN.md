@@ -1,8 +1,8 @@
 # School SaaS Project Plan and Development Status
 
-**Updated:** 4 December 2026
+**Updated:** 7 December 2026
 **Repository baseline:** `ac98619` — `feat: expand school ERP and harden security`
-**Current status:** Local development and release-candidate verification pass. The Waves `school-saas-staging` database in Mumbai now contains the initial schema and verified forced tenant RLS. No School SaaS Vercel project or live deployment has been created. The local Vercel CLI and Vercel connector are scoped to a personal account and must not be used for this checkout. The production-config gate currently fails as expected because production secrets, origins, provider URLs, and SMTP settings have not been supplied. Staging release remains open for restricted database credentials, Waves-scoped Vercel setup, SMTP, backup operations, and end-to-end runtime evidence listed in Section 7.
+**Current status:** Local development and release-candidate verification pass. Waves `school-saas-staging` remains staging. A separate healthy Waves production database, `school-saas-production`, now contains the reviewed schema and forced RLS across all 30 tables; direct Supabase API table grants are revoked. Restricted production roles and Prisma baseline tracking still need setup. The dedicated Waves Vercel projects exist, but current Vercel connector and CLI lack Waves team access and must not be used against the personal account. The production-config gate fails because production secrets, origins, provider URLs, and SMTP settings have not been supplied. The release remains open for the items in Section 7.
 
 ## 1. Objective
 
@@ -48,7 +48,7 @@ Deliver a secure multi-tenant school management platform for Indian CBSE/ICSE wo
 | API integration and authorization | Complete for automated acceptance scope | API/security suites, runtime-role browser isolation, and functional workflow tests |
 | Web application | Core workflows complete; visual smoke coverage complete | Browser workflows, theme persistence, and responsive dashboard smoke checks |
 | Desktop and mobile clients | Code/build and package checks complete | Package tests and build; target hardware runtime checks remain open |
-| Release readiness and operations | Local gates complete; Waves database schema initialized | Local CI and restore drill pass; staging schema and RLS are verified; Vercel deployment, credentials, SMTP, backups, and runtime smoke checks remain outstanding |
+| Release readiness and operations | Local gates complete; production DB schema initialized | Local CI and restore drill pass; production schema/RLS and staging schema are verified; restricted prod roles/Prisma tracking, Vercel access, credentials, SMTP, backups, and runtime smoke checks remain outstanding |
 
 ## 4. Verification commands
 
@@ -96,8 +96,8 @@ The verification pipeline requires Docker with PostgreSQL available. See [README
 
 These items cannot be completed from the current local checkout alone. The operator or release owner must provide the corresponding live infrastructure, provider account, credentials, and target hardware:
 
-1. **Waves Supabase staging:** The initial migration, schema constraints, and forced RLS were applied transactionally through the Waves SQL Editor and verified (30 application tables, 25 forced-RLS tenant tables, migration record/checksum). The generated DB password was not retained, so `saas_app` and `saas_migrator` roles are not configured. Set the password in the Waves dashboard, create those restricted roles, confirm Prisma recognizes the existing migration without reapplying it, and configure backups.
-2. **Waves Vercel deployment:** No School SaaS Vercel project or deployment exists yet. The local CLI and Vercel connector both resolve to the personal account and are prohibited for this repository. The Waves Chrome session showed the `WavesTech-DevOps` team, but Computer Use could not complete the local-folder upload step. Create a dedicated project under that team from the sanitized monorepo, verify Waves scope, use `apps/web-admin` as the Next.js root, and configure `/api` as the same-origin API base.
+1. **Waves Supabase production:** A dedicated `school-saas-production` project (`glnpzsbtjuyswwnpksmn`, Mumbai) now contains the initial schema, six integrity constraints, and forced RLS on all 30 tables. Supabase `anon` and `authenticated` table grants are revoked. The restricted role shells and backend core-table policies exist, but both roles are `NOLOGIN`. Provision unique secrets, enable the logins, mark the existing migration as applied with Prisma (the Prisma history table is currently absent), verify runtime grants, then configure backups.
+2. **Waves Vercel deployment:** Dedicated `school-saas` and `school-saas-api` projects exist under `WavesTech-DevOps`, and prior branch checks passed. Current Vercel connector access lists only the personal team; explicit Waves access returned 403, and the local CLI says the scope does not exist. Do not use the personal scope or stale `.vercel/project.json`. Configure the projects only after approved Waves access is available; use `apps/web-admin` as the Next.js root and `/api` as the same-origin API base.
 3. **Runtime integrations:** Configure valid SMTP credentials/sender, a managed backup passphrase, and access-controlled offsite backup storage. SMS delivery still needs a provider; in-app notifications are now persisted directly to the tenant-scoped PostgreSQL feed.
 4. **Release verification:** After environment configuration, run the committed migration, role/RLS checks, health/readiness smoke tests, real browser flows, and rollback/restore rehearsal against Waves staging.
 5. **Target platform hardware/toolchains:** Windows Rust/Tauri packaging and runtime verification, plus Android device/emulator checks for teacher and parent apps, remain open.

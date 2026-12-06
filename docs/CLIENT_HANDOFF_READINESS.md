@@ -1,6 +1,6 @@
 # School ERP client handoff status
 
-Updated 6 December 2026. This is a plain-language status for the first school release.
+Updated 7 December 2026. This is a plain-language status for the first school release.
 
 ## What the first release is
 
@@ -25,9 +25,13 @@ Updated 6 December 2026. This is a plain-language status for the first school re
 
 ## Must be completed before a client can use the live product
 
-- [ ] Create and configure a dedicated Waves production Supabase project. Do not use `school-saas-staging` for client data.
+- [x] Create a dedicated Waves production Supabase project. Project: `school-saas-production`, region `ap-south-1`, ref `glnpzsbtjuyswwnpksmn`. The project was quoted at $0/month at creation. Do not use `school-saas-staging` for client data.
+- [x] Apply the reviewed initial database schema and integrity constraints. The database contains 30 empty application tables.
+- [x] Enable forced row-level security across all 30 application tables, verify all tenant tables are protected, remove direct table grants from Supabase `anon` and `authenticated` API roles, and add explicit deny policies to five formerly unprotected tables. The web app has no direct Supabase client calls; it uses the server API.
+- [ ] Reconcile Prisma migration tracking. The SQL schema exists, but Prisma's `_prisma_migrations` table does not; after restricted credentials are provisioned, mark the baseline migration as applied with Prisma and verify it before running future migrations.
+- [ ] Enable the restricted production database logins and store their unique passwords in the Waves production secret manager. Role shells exist as `NOLOGIN`; no production passwords or application credentials are set.
 - [ ] Confirm the client's website address and configure that exact HTTPS address in the Waves web projects.
-- [ ] Enter production database, login, email, and backup settings in the approved secret manager.
+- [ ] Enter production database, login, email, and backup settings in the approved secret manager. The connected Vercel account currently exposes only the personal team; the Waves team request was denied.
 - [ ] Configure offsite encrypted backup storage, retention, monitoring, and a successful restore rehearsal.
 - [ ] Perform a live sign-in and principal/management workflow check against the production site.
 - [ ] Add GitHub secret `SCHOOL_SAAS_WEB_URL` after the website address is final, build the Windows installer, and confirm the connection screen, retry button, and hosted ERP launch on a supported Windows PC.
@@ -37,7 +41,7 @@ Updated 6 December 2026. This is a plain-language status for the first school re
 
 ## Access note
 
-The user provided the Waves Technologies organization URL, and it is open in a separate Chrome window. It shows `school-saas-staging` and `waves-platform`; neither is the production database. The Chrome session controlled by Codex and the connected Supabase tool still use the personal `Saransh Rai` account and cannot access the Waves tab. No production project was created and no Supabase settings were changed. Do not change the shared connector or use the personal organization. Connect the Supabase tool to Waves Technologies or expose the approved Waves session to the supported browser controls before creating production resources. Check and confirm any quoted project charge before creation. GitHub repo access was verified using the saved Waves identity; the shared active GitHub login remains personal.
+The Supabase connector now has a separate Waves connection and verified the `Waves Technologies` organization. The production project above was created there; `school-saas-staging` and `waves-platform` remain separate projects. The connected Vercel account lists only the personal `Saransh Rai's projects` team. Access to `WavesTech-DevOps` returned `403 not authorized`, and the CLI fallback reports that the requested scope does not exist. No personal Vercel project was changed. Do not change the shared connector or use the personal organization. The restricted database roles, production app settings, and release cannot be completed until Waves Vercel access is available through the approved Waves session or connection.
 
 Use HTTPS for the ERP website. Plain HTTP does not protect sign-in details or school data and will appear insecure in modern browsers.
 
