@@ -12,8 +12,8 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 
 ## Ready in the project
 
-- Release branch: `codex/production-readiness`; latest application commit: `8429a09` (`fix: correct school onboarding field visibility`).
-- GitHub Actions run `47664872172` passed on that exact commit. It includes code quality, full database/RLS/security/browser workflows, and a Windows installer package build using a reserved test address. That test installer was not provided to the school.
+- Release branch: `codex/production-readiness`; latest local application commit: `3f907a0` (`fix: clarify suspended school message`).
+- GitHub Actions run `47664872172` passed on earlier code commit `8429a09`. It includes code quality, full database/RLS/security/browser workflows, and a Windows installer package build using a reserved test address. The newer local application and installer-workflow commits have not been pushed or CI-verified; the test installer was not provided to the school.
 - Waves Vercel checks passed for the branch deployments. They do not prove that production settings or the school's live address are configured.
 - Local build and full disposable-database, security, role-flow, load, and backup/restore checks passed after the offline-message change.
 - The Rust dependency lockfile is now committed so the Windows app uses a pinned Rust dependency set.

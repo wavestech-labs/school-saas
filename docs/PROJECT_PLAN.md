@@ -34,7 +34,7 @@ Deliver a secure multi-tenant school management platform for Indian CBSE/ICSE wo
 ### Operations, recovery, and documentation
 
 - [x] `pnpm verify` provisions an isolated disposable database, applies the committed migration, audits RLS, runs the build and suites, performs an attendance load check, runs encrypted backup/restore and tamper rejection drills, then runs real-browser QA.
-- [x] Latest full verification passed: 96 tests across contracts (6), database (15), online guard (11), API (56), web (2), desktop (2), parent mobile (1), and teacher mobile (3).
+- [x] Full verification passed on the earlier release candidate: 96 tests across contracts (6), database (15), online guard (11), API (56), web (2), desktop (2), parent mobile (1), and teacher mobile (3). Later local code/workflow commits have not been pushed or CI-verified.
 - [x] Latest attendance load check processed 200 batches / 1,400 records with zero errors, 142.1 requests/second, and p95 latency of 250.36 ms (below the 750 ms release threshold).
 - [x] Encrypted local restore drill verified 31 tables and rejected altered ciphertext, forged checksum, and an incorrect key.
 - [x] Production-config validation, local setup, role separation, backup/restore, rollback guidance, and go-live evidence requirements are documented in the README and operations runbook.
