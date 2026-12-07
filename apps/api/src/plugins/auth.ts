@@ -90,7 +90,7 @@ export async function requireActiveSchool(request: FastifyRequest, reply: Fastif
 
   const school = await prisma.school.findUnique({
     where: { id: schoolId },
-    select: { id: true, code: true, name: true, status: true, minAppVersion: true },
+    select: { id: true, code: true, name: true, status: true, minAppVersion: true, trialEndsAt: true, subscriptionEndsAt: true },
   });
 
   if (!school) {
@@ -101,6 +101,14 @@ export async function requireActiveSchool(request: FastifyRequest, reply: Fastif
     return reply.status(403).send({
       error: 'SCHOOL_SUSPENDED',
       message: 'School access is suspended. Contact your Main Admin.',
+    });
+  }
+
+  const accessEndsAt = school.subscriptionEndsAt ?? school.trialEndsAt;
+  if (accessEndsAt && accessEndsAt <= new Date()) {
+    return reply.status(403).send({
+      error: school.subscriptionEndsAt ? 'SUBSCRIPTION_EXPIRED' : 'TRIAL_EXPIRED',
+      message: 'School access has expired. Contact WavesEdu Main Admin to renew access.',
     });
   }
 

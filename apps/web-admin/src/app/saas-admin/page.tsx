@@ -12,6 +12,8 @@ interface School {
   name: string;
   plan: string;
   status: 'ACTIVE' | 'SUSPENDED';
+  trialEndsAt: string | null;
+  subscriptionEndsAt: string | null;
   minAppVersion: string;
   _count?: {
     students: number;
@@ -29,6 +31,8 @@ export default function SaasAdminDashboard() {
   const [newCode, setNewCode] = useState('');
   const [newName, setNewName] = useState('');
   const [newPlan, setNewPlan] = useState('STANDARD');
+  const [newTrialDays, setNewTrialDays] = useState(15);
+  const [paidThroughDates, setPaidThroughDates] = useState<Record<string, string>>({});
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerPassword, setOwnerPassword] = useState('');
   const [creating, setCreating] = useState(false);
@@ -94,6 +98,24 @@ export default function SaasAdminDashboard() {
     }
   };
 
+  const handleSetPaidThrough = async (school: School) => {
+    const paidThrough = paidThroughDates[school.id];
+    if (!paidThrough) {
+      alert('Choose the date the school has paid through.');
+      return;
+    }
+    try {
+      const result = await fetchWithAuth<{ school: School }>(`/v1/admin/schools/${school.id}/subscription`, {
+        method: 'PATCH',
+        body: JSON.stringify({ paidThrough }),
+      });
+      setSchools((previous) => previous.map((item) => item.id === school.id ? result.school : item));
+      setPaidThroughDates((previous) => ({ ...previous, [school.id]: '' }));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Subscription update failed');
+    }
+  };
+
   const handleCreateSchool = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreating(true);
@@ -108,6 +130,7 @@ export default function SaasAdminDashboard() {
           code: newCode,
           name: newName,
           plan: newPlan,
+          trialDays: newTrialDays,
           ownerEmail: ownerEmail.trim() || undefined,
           ownerPassword: ownerPassword.trim() || undefined,
         }),
@@ -311,6 +334,19 @@ export default function SaasAdminDashboard() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Free Trial (Days)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={newTrialDays}
+                  onChange={(event) => setNewTrialDays(Math.max(0, Math.min(365, Number(event.target.value) || 0)))}
+                  className="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
                   Initial Temporary Password (Optional)
                 </label>
                 <input
@@ -350,19 +386,20 @@ export default function SaasAdminDashboard() {
                   <th className="py-3 px-6">Plan</th>
                   <th className="py-3 px-6">Min App Version</th>
                   <th className="py-3 px-6">Status</th>
+                  <th className="py-3 px-6">Access through</th>
                   <th className="py-3 px-6 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                    <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400">
                       Loading school tenants...
                     </td>
                   </tr>
                 ) : schools.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                    <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400">
                       No schools registered yet.
                     </td>
                   </tr>
@@ -400,6 +437,31 @@ export default function SaasAdminDashboard() {
                           >
                             {school.status}
                           </span>
+                        </td>
+                        <td className="py-4 px-6 min-w-56">
+                          <div className="mb-2 text-xs text-slate-600 dark:text-slate-300">
+                            {school.subscriptionEndsAt
+                              ? `Paid through ${new Date(school.subscriptionEndsAt).toLocaleDateString()}`
+                              : school.trialEndsAt
+                                ? `Trial ends ${new Date(school.trialEndsAt).toLocaleDateString()}`
+                                : 'No expiry set'}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              aria-label={`Paid through date for ${school.name}`}
+                              type="date"
+                              value={paidThroughDates[school.id] || ''}
+                              onChange={(event) => setPaidThroughDates((previous) => ({ ...previous, [school.id]: event.target.value }))}
+                              className="min-w-0 rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void handleSetPaidThrough(school)}
+                              className="shrink-0 rounded bg-blue-700 px-2 py-1 text-xs font-semibold text-white hover:bg-blue-600"
+                            >
+                              Set paid date
+                            </button>
+                          </div>
                         </td>
                         <td className="py-4 px-6 text-right">
                           <div className="flex justify-end items-center gap-2">

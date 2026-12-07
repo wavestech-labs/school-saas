@@ -162,7 +162,48 @@ test('Phase 2 — Core API & SaaS Control Plane Security Acceptance Tests', asyn
     assert.equal(reactivateRes.json().school.status, 'ACTIVE');
   });
 
-  await t.test('5. Bulk Attendance: Idempotent bulk submission in tenant context', async () => {
+  await t.test('5. Trial expiry blocks school access and Main Admin paid-through date restores it', async () => {
+    const previous = await prisma.school.findUniqueOrThrow({ where: { id: schoolA.id } });
+    await prisma.school.update({
+      where: { id: schoolA.id },
+      data: { trialEndsAt: new Date(Date.now() - 60_000), subscriptionEndsAt: null },
+    });
+
+    try {
+      const expired = await app.inject({
+        method: 'GET',
+        url: '/v1/session/verify',
+        headers: { authorization: `Bearer ${teacherSchoolAToken}`, 'x-school-id': schoolA.id },
+      });
+      assert.equal(expired.statusCode, 403);
+      assert.equal(expired.json().error, 'TRIAL_EXPIRED');
+
+      const paidThrough = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const update = await app.inject({
+        method: 'PATCH',
+        url: `/v1/admin/schools/${schoolA.id}/subscription`,
+        headers: { authorization: `Bearer ${saasAdminToken}` },
+        payload: { paidThrough },
+      });
+      assert.equal(update.statusCode, 200);
+      assert.equal(update.json().school.trialEndsAt, null);
+      assert.ok(update.json().school.subscriptionEndsAt);
+
+      const restored = await app.inject({
+        method: 'GET',
+        url: '/v1/session/verify',
+        headers: { authorization: `Bearer ${teacherSchoolAToken}`, 'x-school-id': schoolA.id },
+      });
+      assert.equal(restored.statusCode, 200);
+    } finally {
+      await prisma.school.update({
+        where: { id: schoolA.id },
+        data: { trialEndsAt: previous.trialEndsAt, subscriptionEndsAt: previous.subscriptionEndsAt },
+      });
+    }
+  });
+
+  await t.test('6. Bulk Attendance: Idempotent bulk submission in tenant context', async () => {
     const students = await prisma.student.findMany({
       where: { schoolId: schoolA.id },
       take: 2,

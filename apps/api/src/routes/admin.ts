@@ -72,6 +72,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
       code: string;
       name: string;
       plan?: string;
+      trialDays?: number;
       minAppVersion?: string;
       ownerEmail?: string;
       ownerName?: string;
@@ -97,6 +98,10 @@ export async function adminRoutes(fastify: FastifyInstance) {
     }
     if (body.plan !== undefined && !subscriptionPlans.has(body.plan)) {
       return reply.status(400).send({ error: 'INVALID_PLAN', message: 'Choose STANDARD, PREMIUM, or ENTERPRISE.' });
+    }
+    const trialDays = body.trialDays === undefined ? 15 : body.trialDays;
+    if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 365) {
+      return reply.status(400).send({ error: 'INVALID_TRIAL_DAYS', message: 'Trial days must be a whole number from 0 to 365.' });
     }
     const suppliedOwnerPassword = body.ownerPassword?.trim();
     if (suppliedOwnerPassword && (
@@ -132,6 +137,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
     const passwordHash = await bcrypt.hash(ownerPassword, 10);
     const currentYear = new Date().getFullYear();
     const academicYearName = body.academicYear?.trim() || `${currentYear}-${currentYear + 1}`;
+    const trialEndsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
 
     const provisioningResult = await prisma.$transaction(async (tx) => {
       // Step A: Create School Tenant Record
@@ -142,6 +148,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
           plan: body.plan || 'STANDARD',
           minAppVersion: body.minAppVersion || '1.0.0',
           status: 'ACTIVE',
+          trialEndsAt,
         },
       });
 
@@ -273,6 +280,51 @@ export async function adminRoutes(fastify: FastifyInstance) {
       'SCHOOL_PLAN_UPDATED',
       { plan },
     );
+    if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
+    return reply.send({ school });
+  });
+
+  // PATCH /v1/admin/schools/:id/subscription - mark a school paid through a date
+  fastify.patch('/schools/:id/subscription', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { paidThrough } = (request.body || {}) as { paidThrough?: string };
+    if (!schoolIdPattern.test(id)) {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
+    }
+    if (typeof paidThrough !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(paidThrough)) {
+      return reply.status(400).send({ error: 'INVALID_PAID_THROUGH', message: 'Choose a valid paid-through date.' });
+    }
+    const endDate = new Date(`${paidThrough}T18:29:59.999Z`);
+    const now = new Date();
+    if (
+      !Number.isFinite(endDate.getTime()) ||
+      endDate.toISOString().slice(0, 10) !== paidThrough ||
+      endDate <= now ||
+      endDate.getTime() > now.getTime() + 10 * 366 * 24 * 60 * 60 * 1000
+    ) {
+      return reply.status(400).send({ error: 'INVALID_PAID_THROUGH', message: 'Paid-through date must be in the future and within 10 years.' });
+    }
+    const school = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_school_id', ${id}, true)`;
+      const previous = await tx.school.findUnique({ where: { id } });
+      if (!previous) return null;
+      const updated = await tx.school.update({ where: { id }, data: { subscriptionEndsAt: endDate, trialEndsAt: null } });
+      await tx.auditLog.create({
+        data: {
+          schoolId: id,
+          actorUserId: request.userPayload!.userId,
+          action: 'SCHOOL_SUBSCRIPTION_PAID_THROUGH_UPDATED',
+          entityType: 'schools',
+          entityId: id,
+          details: {
+            previousTrialEndsAt: previous.trialEndsAt?.toISOString() ?? null,
+            previousSubscriptionEndsAt: previous.subscriptionEndsAt?.toISOString() ?? null,
+            subscriptionEndsAt: endDate.toISOString(),
+          },
+        },
+      });
+      return updated;
+    });
     if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
     return reply.send({ school });
   });

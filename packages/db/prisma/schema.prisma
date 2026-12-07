@@ -42,6 +42,8 @@ model School {
   primaryColor      String?   @map("primary_color")
   status            String    @default("ACTIVE") // ACTIVE, SUSPENDED
   plan              String    @default("STANDARD")
+  trialEndsAt       DateTime? @map("trial_ends_at") @db.Timestamptz(3)
+  subscriptionEndsAt DateTime? @map("subscription_ends_at") @db.Timestamptz(3)
   minAppVersion     String    @default("1.0.0") @map("min_app_version")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")

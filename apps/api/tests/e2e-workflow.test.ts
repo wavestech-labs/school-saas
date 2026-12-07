@@ -56,6 +56,9 @@ test('Deep Testing 7: Complete Multi-Persona End-to-End SaaS Workflow', async (t
     assert.equal(createSchoolRes.statusCode, 201);
     const body = createSchoolRes.json();
     assert.ok(body.school.id);
+    assert.ok(body.school.trialEndsAt);
+    const trialDaysRemaining = (new Date(body.school.trialEndsAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    assert.ok(trialDaysRemaining > 14.9 && trialDaysRemaining <= 15, 'new schools should receive a default 15-day trial');
     newSchoolId = body.school.id;
   });
 

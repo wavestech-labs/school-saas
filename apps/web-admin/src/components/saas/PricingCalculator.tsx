@@ -21,7 +21,7 @@ export function PricingCalculator() {
     contactName: '',
     planName: 'School ERP',
     studentCount: 1000,
-    pricePerStudentPerMonth: 3,
+    pricePerStudentPerMonth: 5,
     billingPeriod: 'YEARLY',
     setupFee: 0,
     discountPercent: 0,
