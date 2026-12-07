@@ -28,15 +28,16 @@
 - Integrity: all six configured financial and marks constraints are present
 - Credentials: restricted `saas_migrator` and `saas_app` role shells exist as `NOLOGIN`; no production passwords or application credentials are configured
 - Backend access: role-specific RLS policies are ready on the core login and permission tables; the browser-facing Supabase API roles have no table grants
-- Migration tracking: Supabase records five dashboard migrations, but `public._prisma_migrations` does not exist. After creating the restricted migrator login and setting `MIGRATOR_DATABASE_URL`, run `prisma migrate resolve --applied 20261130150000_initial`, then verify the baseline before running future migrations. Do not run the initial migration again.
+- Migration tracking: Supabase records 16 dashboard migrations, but production `public._prisma_migrations` does not exist. A live schema check confirms the initial schema, security/performance changes, foreign-key indexes, and trial/subscription columns are present. After the restricted migrator login is provisioned, mark all five reviewed Prisma migrations as applied with `prisma migrate resolve` in timestamp order, then verify `prisma migrate status`. Do not rerun their SQL on this database.
 - Data: the project is empty and must remain separate from `school-saas-staging` and `waves-platform`.
 
 ## Current Vercel production observations (7 December 2026)
 
-- The existing Waves team dashboard lists production origins `https://school-saas-six-dun.vercel.app` and `https://school-saas-api-five.vercel.app`. These are Vercel-assigned addresses; the school has not confirmed its final client-facing URL.
+- The owner selected `https://wavesedu.vercel.app` as the client-facing address; it is assigned to the Waves web project's Production environment and its HTTPS home page returns 200.
 - The current `school-saas` Production deployment is Ready as a Vercel build, but it still runs `main` commit `fa80aa0` from 4 December. A Ready deployment status does not prove the app is operational.
-- Both `school-saas` and `school-saas-api` Vercel Environment Variables pages explicitly show “No Environment Variables Added.” Direct HTTPS checks returned 200 for the web homepage and `/login`, but 500 for `/api/health/live` and `/api/health/ready` on the web origin and `/api/health/live` on the API origin. Vercel runtime logs say the Prisma datasource URL is `undefined`. Configure the production settings and rerun these health checks before sign-in or client data use.
-- Do not treat the Vercel-assigned origins as the client's final website address without confirmation. Use HTTPS; plain HTTP exposes sign-in and school data.
+- The latest visible preview for `codex/production-readiness` is commit `e6a2116`; this checkout is 27 commits ahead of its cached GitHub branch, and local Git cannot access the repository. Those newer commits are not published.
+- The approved Waves Chrome profile confirms Production variable `CORS_ORIGINS=https://wavesedu.vercel.app` is set on `school-saas`. Vercel says a new deployment is needed for it to take effect. The separate `school-saas-api` project has no environment variables. No database, login, email, or backup secrets are set, and no deployment was started. Direct HTTPS checks return 200 for the web homepage, but 500 for `/api/health/live` and `/api/health/ready`; these checks must return 200 before sign-in or client data use. Supabase shows no backups.
+- The owner selected `https://wavesedu.vercel.app` as the client website and it is assigned to the Waves web project. Use HTTPS; plain HTTP exposes sign-in and school data.
 
 This is the dedicated production database project, not a staging database. It is still empty and must not receive client data until production logins, application secrets, hosting, email, and offsite backups are configured and verified. The reviewed initial schema and security hardening were applied to this project. Production currently has 30 application tables, all with forced RLS; there are no direct table grants to Supabase `anon`, `authenticated`, or unused `service_role` roles. The Prisma `_prisma_migrations` table is absent, so the migration baseline is not yet reconciled. After restricted migrator credentials are provisioned, mark the baseline as applied with Prisma and verify it before future migrations; do not reapply the initial schema.
 
@@ -48,13 +49,18 @@ This is the dedicated production database project, not a staging database. It is
 
 ## 2. Verify the reviewed schema
 
-The initial schema is already present. After setting up the restricted database roles and obtaining a secure migrator connection, confirm Prisma agrees with the existing migration history before applying any future migration:
+The production schema and all five reviewed Prisma migration effects are already present, but Prisma's migration-history table is absent. After enabling the restricted migrator login, reconcile every existing migration without running its SQL again:
 
 ```powershell
-pnpm --filter @school-saas/db exec prisma migrate deploy
+pnpm --filter @school-saas/db exec prisma migrate resolve --applied 20261130150000_initial
+pnpm --filter @school-saas/db exec prisma migrate resolve --applied 20261207044754_refine_tenant_rls_initplan
+pnpm --filter @school-saas/db exec prisma migrate resolve --applied 20261207120000_optimize_tenant_rls_context
+pnpm --filter @school-saas/db exec prisma migrate resolve --applied 20261207130000_index_foreign_key_columns
+pnpm --filter @school-saas/db exec prisma migrate resolve --applied 20261207150000_school_trial_subscription
+pnpm --filter @school-saas/db exec prisma migrate status
 ```
 
-Do not reapply the initial migration. Run the RLS verifier and compare the migration checksum against `packages/db/prisma/migrations/20261130150000_initial/migration.sql`. Do not apply `setup-rls.sql` or `setup-constraints.sql` again unless a reviewed change requires it. Never run the destructive `scripts/clean-reset-production.ts` or demo `packages/db/prisma/seed.ts` against this project.
+Run these only after confirming the live schema still matches the migrations. Do not reapply their SQL or run `prisma migrate deploy` until the five entries show as applied. Do not apply `setup-rls.sql` or `setup-constraints.sql` again unless a reviewed change requires it. Never run the destructive `scripts/clean-reset-production.ts` or demo `packages/db/prisma/seed.ts` against this project.
 
 Create the initial platform administrator only after the migration and RLS checks pass. Set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` in a secure one-time shell environment before running `scripts/bootstrap-superadmin.ts`; do not use the script's generated-password mode because it prints that password to stdout.
 
