@@ -46,8 +46,8 @@ BEGIN
     EXECUTE format(
       'CREATE POLICY tenant_isolation_policy ON %I
        FOR ALL
-       USING (school_id = (SELECT NULLIF(current_setting(''app.current_school_id'', true), '''')::uuid))
-       WITH CHECK (school_id = (SELECT NULLIF(current_setting(''app.current_school_id'', true), '''')::uuid));',
+       USING (school_id = NULLIF((SELECT current_setting(''app.current_school_id'', true)), '''')::uuid)
+       WITH CHECK (school_id = NULLIF((SELECT current_setting(''app.current_school_id'', true)), '''')::uuid);',
       tbl
     );
   END LOOP;
