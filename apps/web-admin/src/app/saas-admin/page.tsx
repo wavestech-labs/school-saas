@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchWithAuth, setAuthToken, setActiveSchoolId, setActiveRole } from '@/lib/api';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { PricingCalculator } from '@/components/saas/PricingCalculator';
 
 interface School {
   id: string;
@@ -203,6 +204,8 @@ export default function SaasAdminDashboard() {
             <div className="text-3xl font-extrabold text-rose-600 dark:text-rose-400 mt-2">{suspendedCount}</div>
           </div>
         </div>
+
+        <PricingCalculator />
 
         {/* Provisioning Success Notification Card */}
         {provisioningSuccess && (
