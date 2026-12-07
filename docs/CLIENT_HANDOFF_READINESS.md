@@ -49,7 +49,7 @@ Updated 7 December 2026. This is a plain-language status for the first school re
   - [x] Confirmed the installer is unsigned. Do not give it to the school yet.
   - [ ] Verify the connection screen, retry button, and successful ERP launch on the school's Windows PC after the live health checks pass.
 - [x] Guard the manual installer workflow so it rejects an empty, non-HTTPS, non-origin, local, or reserved example website URL before building.
-- [ ] Sign the Windows installer with an Authenticode certificate before broad distribution, or explicitly accept an unsigned pilot installer.
+- [ ] Sign the Windows installer with an Authenticode certificate before broad distribution, or explicitly accept an unsigned pilot installer. This build PC has no valid code-signing certificate with a private key in its current-user or machine certificate stores, and `signtool.exe` is not installed.
 - [ ] Agree the manual plan, price, billing period, renewal date, suspension/grace rule, and support contact with the school. If automatic payment or expiry is required, that feature must be built and tested first.
 - [ ] Merge/release the reviewed commit through the Waves production process. No production deployment or merge has been performed from this checkout.
 
@@ -59,7 +59,7 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 - The email sending account and SMTP settings (host, port, username, sender address). Put the password directly into the Waves secret settings; do not send it in chat.
 - The offsite backup provider and storage location, the number of days to keep backups, and who should receive backup alerts. Storage access keys and encryption passwords belong in the secret manager.
 - The agreed subscription fee, billing period, first renewal date, grace period before suspension, and support contact.
-- Either an Authenticode signing certificate for the installer or clear approval to give the school an unsigned pilot installer.
+- An Authenticode signing certificate with its private key is not installed on this build PC. Provide one through the approved signing process, or approve an unsigned pilot installer.
 - A school Windows PC and temporary principal and management sign-in accounts for the live workflow check.
 - Waves Git push/release access for this checkout. The configured remote is `wavestech-labs/school-saas`; both local Git and the connected GitHub reader returned “Repository not found,” so the reviewed branch cannot yet be published through the configured remote.
 
