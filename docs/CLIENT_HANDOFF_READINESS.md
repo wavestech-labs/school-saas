@@ -27,7 +27,7 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 - The Main Admin school-name field now displays typed text normally; the optional temporary password is masked while being entered.
 - Main Admin now has a school price calculator. It starts with 1,000 students, ₹5 per student per month, and a 15-day trial. The owner can change the student count, rate, monthly/yearly billing, setup/custom work fee, discount, tax, trial length, and offer notes. It prepares WhatsApp and email drafts; the owner reviews and sends them. New school accounts receive a 15-day trial by default, access is blocked after the trial or paid-through date, and Main Admin can set a paid-through date. Automatic payments and renewal reminders are not built.
 - The owner selected `https://wavesedu.vercel.app`; it is now assigned to the Waves web project and its HTTPS home page responds.
-- The Windows installer still needs this address in GitHub secret `SCHOOL_SAAS_WEB_URL`. The repository is visible in the Waves Chrome session; the GitHub Actions secrets page last showed no repository secrets. The Vercel environment settings could not be rechecked during the latest pass because the approved browser view failed to load; no environment variables or secrets were changed, and the other Chrome profile was left untouched.
+- The local Windows installer has been built with this address, but it is unsigned and the live site is not ready. GitHub secret `SCHOOL_SAAS_WEB_URL` is still needed for the approved release workflow; the GitHub repository cannot currently be accessed. The Vercel environment settings could not be rechecked during the latest pass because the approved browser view failed to load; no environment variables or secrets were changed, and the other Chrome profile was left untouched.
 - The Waves production project is currently `ACTIVE_HEALTHY` on Postgres 17.12. The current security and health advisors report no findings. Performance has no `auth_rls_initplan` warning and no unindexed foreign keys; 81 unused-index notices remain informational while production has no client workload. The 25 tenant RLS policies use the advisor-recommended scalar-subquery lookup, and all 42 foreign-key indexes are committed and applied.
 
 ## Must be completed before a client can use the live product
@@ -45,8 +45,9 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 - [ ] Configure offsite encrypted backup storage, retention, monitoring, and a successful restore rehearsal.
 - [ ] Perform a live sign-in and principal/management workflow check against the production site.
 - [ ] Set GitHub secret `SCHOOL_SAAS_WEB_URL` after the school HTTPS address is final, build the production installer, and verify hosted ERP launch on a school Windows PC.
-  - [x] Local Windows 11 test build showed the offline screen and its retry button; address used was the reserved `.invalid` test origin.
-  - [ ] Verify successful launch using the real HTTPS production site. The current test installer is unsigned and must not be distributed.
+  - [x] Built a local Windows installer using `https://wavesedu.vercel.app` (2.81 MiB). The address is in the compiled app.
+  - [x] Confirmed the installer is unsigned. Do not give it to the school yet.
+  - [ ] Verify the connection screen, retry button, and successful ERP launch on the school's Windows PC after the live health checks pass.
 - [x] Guard the manual installer workflow so it rejects an empty, non-HTTPS, non-origin, local, or reserved example website URL before building.
 - [ ] Sign the Windows installer with an Authenticode certificate before broad distribution, or explicitly accept an unsigned pilot installer.
 - [ ] Agree the manual plan, price, billing period, renewal date, suspension/grace rule, and support contact with the school. If automatic payment or expiry is required, that feature must be built and tested first.
