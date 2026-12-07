@@ -81,7 +81,11 @@ export async function buildApp(app = Fastify({
   app.get('/health/live', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
   app.get('/health/ready', async (request, reply) => {
     const checks = { database: 'ok' };
+    const databaseUrlConfigured = Boolean(
+      process.env.APP_DATABASE_URL || (process.env.NODE_ENV !== 'production' && process.env.DATABASE_URL),
+    );
     try {
+      if (!databaseUrlConfigured) throw new Error('Restricted app database URL is not configured.');
       await prisma.$queryRaw`SELECT 1`;
     } catch (error) {
       request.log.error({
@@ -89,7 +93,7 @@ export async function buildApp(app = Fastify({
         errorCode: typeof error === 'object' && error !== null && 'code' in error
           ? String((error as { code?: unknown }).code)
           : undefined,
-        databaseUrlConfigured: Boolean(process.env.APP_DATABASE_URL || process.env.DATABASE_URL),
+        databaseUrlConfigured,
       }, 'Database readiness check failed');
       checks.database = 'unavailable';
     }

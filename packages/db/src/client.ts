@@ -1,21 +1,21 @@
 import { PrismaClient } from '@prisma/client';
 import { getCurrentTenantScope, runWithTenantTransaction } from './tenant-scope.js';
+import { resolveDatasourceUrl } from './runtime-database-url.js';
 
 declare global {
   // eslint-disable-next-line no-var
   var __prisma: PrismaClient | undefined;
 }
 
-const datasourceUrl = process.env.NODE_ENV === 'test'
-  ? process.env.TEST_DATABASE_URL || process.env.SEED_DATABASE_URL || process.env.DATABASE_URL
-  : process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
+const datasourceUrl = resolveDatasourceUrl();
 
 const basePrisma =
   global.__prisma ||
   new PrismaClient({
-    // Integration tests use their explicit test URL; deployed runtime uses the
-    // restricted app role. If no URL exists, leave the datasource unset so the
-    // API can start and report liveness while readiness returns database-down.
+    // Integration tests use their explicit test URL; deployed runtime must use
+    // the restricted app role. In production, never let Prisma fall back to
+    // DATABASE_URL, which is reserved for schema migration work. The invalid
+    // sentinel keeps the API alive so liveness works and readiness fails closed.
     ...(datasourceUrl ? { datasources: { db: { url: datasourceUrl } } } : {}),
     log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
   });
