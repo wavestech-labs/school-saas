@@ -123,6 +123,7 @@ model SchoolMembership {
 
   @@unique([schoolId, userId])
   @@index([schoolId, role])
+  @@index([userId])
   @@map("school_memberships")
 }
 
@@ -185,6 +186,8 @@ model ClassSection {
 
   @@unique([schoolId, classId, name])
   @@index([schoolId, classId])
+  @@index([classId])
+  @@index([classTeacherUserId])
   @@map("class_sections")
 }
 
@@ -206,6 +209,10 @@ model ClassSubject {
   @@unique([schoolId, academicYearId, classId, subjectId])
   @@index([schoolId, classId])
   @@index([schoolId, teacherUserId])
+  @@index([classId])
+  @@index([academicYearId])
+  @@index([subjectId])
+  @@index([teacherUserId])
   @@map("class_subjects")
 }
 
@@ -290,6 +297,10 @@ model Student {
   @@index([schoolId, classId])
   @@index([schoolId, sectionId])
   @@index([schoolId, academicYearId])
+  @@index([campusId])
+  @@index([academicYearId])
+  @@index([classId])
+  @@index([sectionId])
   @@map("students")
 }
 
@@ -322,6 +333,7 @@ model Guardian {
   @@unique([schoolId, guardianCode])
   @@index([schoolId, mobileNumber])
   @@index([schoolId, userId])
+  @@index([userId])
   @@map("guardians")
 }
 
@@ -352,6 +364,9 @@ model StudentGuardian {
   @@index([schoolId, guardianUserId])
   @@index([schoolId, guardianId])
   @@index([schoolId, studentId])
+  @@index([guardianUserId])
+  @@index([guardianId])
+  @@index([studentId])
   @@map("student_guardians")
 }
 
@@ -371,6 +386,8 @@ model AttendanceRecord {
 
   @@unique([schoolId, studentId, attendanceDate])
   @@index([schoolId, attendanceDate])
+  @@index([studentId])
+  @@index([markedBy])
   @@map("attendance_records")
 }
 
@@ -393,6 +410,8 @@ model FeeInvoice {
 
   @@index([schoolId, studentId])
   @@index([schoolId, status])
+  @@index([studentId])
+  @@index([academicYearId])
   @@map("fee_invoices")
 }
 
@@ -411,6 +430,7 @@ model AuditLog {
 
   @@index([schoolId, createdAt])
   @@index([schoolId, actorUserId])
+  @@index([actorUserId])
   @@map("audit_logs")
 }
 
@@ -431,6 +451,7 @@ model ExamTerm {
   assessments  ExamAssessment[]
 
   @@index([schoolId, academicYearId])
+  @@index([academicYearId])
   @@map("exam_terms")
 }
 
@@ -468,6 +489,8 @@ model ExamAssessment {
 
   @@index([schoolId, termId])
   @@index([schoolId, subjectId])
+  @@index([termId])
+  @@index([subjectId])
   @@map("exam_assessments")
 }
 
@@ -487,6 +510,8 @@ model StudentMark {
 
   @@unique([schoolId, studentId, assessmentId])
   @@index([schoolId, studentId])
+  @@index([studentId])
+  @@index([assessmentId])
   @@map("student_marks")
 }
 
@@ -542,6 +567,8 @@ model FeeInvoiceItem {
   feeHead FeeHead    @relation(fields: [feeHeadId], references: [id], onDelete: Restrict)
 
   @@index([schoolId, invoiceId])
+  @@index([invoiceId])
+  @@index([feeHeadId])
   @@map("fee_invoice_items")
 }
 
@@ -562,6 +589,9 @@ model FeeStructure {
 
   @@unique([schoolId, academicYearId, classId, feeHeadId])
   @@index([schoolId, classId])
+  @@index([academicYearId])
+  @@index([classId])
+  @@index([feeHeadId])
   @@map("fee_structures")
 }
 
@@ -585,6 +615,8 @@ model FeePayment {
   @@unique([schoolId, receiptNo])
   @@index([schoolId, invoiceId])
   @@index([schoolId, paymentDate])
+  @@index([invoiceId])
+  @@index([collectedBy])
   @@map("fee_payments")
 }
 
@@ -649,6 +681,11 @@ model StudentEnrollment {
   @@unique([schoolId, studentId, academicYearId])
   @@index([schoolId, academicYearId, classId])
   @@index([schoolId, studentId])
+  @@index([campusId])
+  @@index([studentId])
+  @@index([academicYearId])
+  @@index([classId])
+  @@index([sectionId])
   @@map("student_enrollments")
 }
 
@@ -674,6 +711,7 @@ model StudentPromotion {
 
   @@index([schoolId, studentId])
   @@index([schoolId, toAcademicYearId])
+  @@index([studentId])
   @@map("student_promotions")
 }
 
@@ -719,6 +757,7 @@ model RolePermission {
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@unique([roleId, permissionId])
+  @@index([permissionId])
   @@map("role_permissions")
 }
 
@@ -741,6 +780,9 @@ model UserRole {
 
   @@unique([schoolId, userId, roleId])
   @@index([schoolId, userId])
+  @@index([campusId])
+  @@index([userId])
+  @@index([roleId])
   @@map("user_roles")
 }
 
