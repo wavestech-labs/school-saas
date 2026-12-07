@@ -36,7 +36,7 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 - [ ] Reconcile Prisma migration tracking. The SQL schema exists, but Prisma's `_prisma_migrations` table does not; after restricted credentials are provisioned, mark the baseline migration as applied with Prisma and verify it before running future migrations.
 - [ ] Enable the restricted production database logins and store their unique passwords in the Waves production secret manager. Role shells exist as `NOLOGIN`; no production passwords or application credentials are set.
 - [ ] Confirm the client's website address and configure that exact HTTPS address in the Waves web projects.
-- [ ] Correct the invalid production Prisma/database configuration in the Waves projects using managed secret values; retest both health routes. Do not copy secrets into chat or this repo.
+- [ ] Configure the production database connection in the Waves projects using managed secret values; retest both health routes until they return HTTP 200. Do not copy secrets into chat or this repo.
 - [x] Apply the tenant-RLS performance migrations and verify all 25 tenant policies retain tenant isolation, all 30 application tables still force RLS, and the `auth_rls_initplan` warnings are cleared.
 - [x] Add indexes for the 42 foreign keys reported by the production advisor; verify all 70 production foreign keys now have a supporting index.
 - [ ] Enter production database, login, email, and backup settings in the Waves-owned secret manager and Vercel projects. The intended Waves Chrome session is available, but project settings currently have no environment variables. Production values are not configured.
@@ -49,6 +49,16 @@ Updated 7 December 2026. This is a plain-language status for the first school re
 - [ ] Sign the Windows installer with an Authenticode certificate before broad distribution, or explicitly accept an unsigned pilot installer.
 - [ ] Agree the manual plan, price, billing period, renewal date, suspension/grace rule, and support contact with the school. If automatic payment or expiry is required, that feature must be built and tested first.
 - [ ] Merge/release the reviewed commit through the Waves production process. No production deployment or merge has been performed from this checkout.
+
+## Details needed from the school or release owner
+
+- The exact website address to give the school. It must start with `https://`; plain `http://` will show as insecure and does not protect sign-in details.
+- The email sending account and SMTP settings (host, port, username, sender address). Put the password directly into the Waves secret settings; do not send it in chat.
+- The offsite backup provider and storage location, the number of days to keep backups, and who should receive backup alerts. Storage access keys and encryption passwords belong in the secret manager.
+- The agreed subscription fee, billing period, first renewal date, grace period before suspension, and support contact.
+- Either an Authenticode signing certificate for the installer or clear approval to give the school an unsigned pilot installer.
+- A school Windows PC and temporary principal and management sign-in accounts for the live workflow check.
+- Waves Git push/release access for this checkout. The repository is visible in the Waves Chrome session, but the local Git remote currently returns “Repository not found,” so the reviewed branch cannot yet be published through the configured remote.
 
 ## Access note
 
