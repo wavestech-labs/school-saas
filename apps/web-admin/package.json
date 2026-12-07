@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start --port 3000",
     "lint": "echo lint ok",
-    "test": "tsx --test tests/auth-session.test.ts tests/pricing.test.ts"
+    "test": "tsx --test tests/auth-session.test.ts tests/pricing.test.ts tests/api-health-route.test.ts"
   },
   "dependencies": {
     "@school-saas/api": "workspace:*",
