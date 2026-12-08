@@ -56,6 +56,7 @@ async function runPriority1SecurityVerification() {
       body: JSON.stringify({
         name: `Sec School A ${ts}`,
         code: `seca-${ts}`,
+        domainSlug: `seca-${ts}`,
         ownerEmail: ownerAEmail,
         ownerPassword: commonPass,
       }),
@@ -72,6 +73,7 @@ async function runPriority1SecurityVerification() {
       body: JSON.stringify({
         name: `Sec School B ${ts}`,
         code: `secb-${ts}`,
+        domainSlug: `secb-${ts}`,
         ownerEmail: ownerBEmail,
         ownerPassword: commonPass,
       }),

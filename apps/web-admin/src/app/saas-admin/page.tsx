@@ -10,6 +10,7 @@ interface School {
   id: string;
   code: string;
   name: string;
+  domains?: Array<{ hostname: string }>;
   plan: string;
   status: 'ACTIVE' | 'SUSPENDED';
   trialEndsAt: string | null;
@@ -29,6 +30,9 @@ export default function SaasAdminDashboard() {
 
   // New school form state
   const [newCode, setNewCode] = useState('');
+  const [domainSlug, setDomainSlug] = useState('');
+  const [domainCheck, setDomainCheck] = useState<{ available: boolean; hostname: string; suggestions?: string[]; message?: string } | null>(null);
+  const [checkingDomain, setCheckingDomain] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPlan, setNewPlan] = useState('STANDARD');
   const [newTrialDays, setNewTrialDays] = useState(15);
@@ -39,6 +43,7 @@ export default function SaasAdminDashboard() {
   const [provisioningSuccess, setProvisioningSuccess] = useState<{
     schoolName: string;
     schoolCode: string;
+    schoolDomain: string;
     ownerEmail: string;
     initialPassword: string;
   } | null>(null);
@@ -118,16 +123,22 @@ export default function SaasAdminDashboard() {
 
   const handleCreateSchool = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!domainCheck?.available || domainCheck.hostname !== `${domainSlug}.vercel.app`) {
+      alert('Check that the school address is available before creating the school.');
+      return;
+    }
     setCreating(true);
     try {
       const res = await fetchWithAuth<{
         school: { id: string; name: string; code: string };
         owner: { email: string; initialPassword: string };
+        domain: { hostname: string; url: string };
         message: string;
       }>('/v1/admin/schools', {
         method: 'POST',
         body: JSON.stringify({
           code: newCode,
+          domainSlug,
           name: newName,
           plan: newPlan,
           trialDays: newTrialDays,
@@ -138,10 +149,13 @@ export default function SaasAdminDashboard() {
       setProvisioningSuccess({
         schoolName: res.school.name,
         schoolCode: res.school.code,
+        schoolDomain: res.domain.hostname,
         ownerEmail: res.owner.email,
         initialPassword: res.owner.initialPassword,
       });
       setNewCode('');
+      setDomainSlug('');
+      setDomainCheck(null);
       setNewName('');
       setOwnerEmail('');
       setOwnerPassword('');
@@ -150,6 +164,23 @@ export default function SaasAdminDashboard() {
       alert(err instanceof Error ? err.message : 'School creation failed');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const checkSchoolAddress = async () => {
+    const slug = domainSlug.trim().toLowerCase();
+    if (!slug) return;
+    setCheckingDomain(true);
+    setDomainCheck(null);
+    try {
+      const result = await fetchWithAuth<{ available: boolean; hostname: string; suggestions?: string[]; message?: string }>(
+        `/v1/admin/school-domains/check?slug=${encodeURIComponent(slug)}`,
+      );
+      setDomainCheck(result);
+    } catch (err) {
+      setDomainCheck({ available: false, hostname: `${slug}.vercel.app`, message: err instanceof Error ? err.message : 'Could not check address.' });
+    } finally {
+      setCheckingDomain(false);
     }
   };
 
@@ -248,6 +279,7 @@ export default function SaasAdminDashboard() {
               School <strong>{provisioningSuccess.schoolName}</strong> ({provisioningSuccess.schoolCode}) has been
               registered and initialized with an active academic year and standard fee heads.
             </p>
+            <p className="text-sm"><a className="text-blue-700 dark:text-blue-300 underline" href={`https://${provisioningSuccess.schoolDomain}`} target="_blank" rel="noreferrer">https://{provisioningSuccess.schoolDomain}</a></p>
             <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 rounded-lg space-y-2 text-xs">
               <div className="text-slate-500 dark:text-slate-400 uppercase font-bold text-[11px] border-b border-slate-200 dark:border-slate-800 pb-1">
                 School Owner Initial Credentials (Share Securely):
@@ -286,8 +318,12 @@ export default function SaasAdminDashboard() {
                     if (name.trim()) {
                       const slug = name.trim().toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
                       setNewCode(slug);
+                      setDomainSlug(slug);
+                      setDomainCheck(null);
                     } else {
                       setNewCode('');
+                      setDomainSlug('');
+                      setDomainCheck(null);
                     }
                   }}
                   placeholder="e.g. Greenwood International Academy"
@@ -314,6 +350,44 @@ export default function SaasAdminDashboard() {
                   <option value="PREMIUM">PREMIUM (CBSE/ICSE Compliance)</option>
                   <option value="ENTERPRISE">ENTERPRISE (Multi-Branch)</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 border-t border-slate-200 dark:border-slate-800 pt-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">School Website Address</label>
+                <div className="flex">
+                  <input
+                    type="text"
+                    required
+                    pattern="[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+                    value={domainSlug}
+                    onChange={(e) => { setDomainSlug(e.target.value.toLowerCase()); setDomainCheck(null); }}
+                    placeholder="greenwood-school"
+                    className="min-w-0 flex-1 rounded-l-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
+                  />
+                  <span className="rounded-r-lg border border-l-0 border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-500">.vercel.app</span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">One shared Waves website project serves all schools.</p>
+                {domainCheck && (
+                  <div className={`mt-2 text-xs ${domainCheck.available ? 'text-emerald-600' : 'text-amber-700 dark:text-amber-300'}`}>
+                    {domainCheck.available ? `Available: https://${domainCheck.hostname}` : domainCheck.message}
+                    {!!domainCheck.suggestions?.length && (
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        {domainCheck.suggestions.map((candidate) => (
+                          <button key={candidate} type="button" className="underline" onClick={() => { setDomainSlug(candidate.replace(/\.vercel\.app$/, '')); setDomainCheck({ available: true, hostname: candidate }); }}>
+                            Use {candidate}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-end">
+                <button type="button" onClick={checkSchoolAddress} disabled={checkingDomain || !domainSlug.trim()} className="rounded-lg border border-blue-600 px-4 py-2 text-sm font-medium text-blue-700 dark:text-blue-300 disabled:opacity-50">
+                  {checkingDomain ? 'Checking...' : 'Check address'}
+                </button>
               </div>
             </div>
 
@@ -365,7 +439,7 @@ export default function SaasAdminDashboard() {
                   disabled={creating}
                   className="w-full rounded-lg bg-blue-600 hover:bg-blue-500 py-2.5 px-4 text-sm font-semibold text-slate-900 dark:text-white transition disabled:opacity-50"
                 >
-                  {creating ? 'Provisioning Tenant & Owner...' : '+ Onboard School & Provision Owner'}
+                  {creating ? 'Creating school...' : '+ Onboard School & Provision Owner'}
                 </button>
               </div>
             </div>
@@ -383,6 +457,7 @@ export default function SaasAdminDashboard() {
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase bg-slate-50 dark:bg-slate-950/50">
                   <th className="py-3 px-6">Code</th>
                   <th className="py-3 px-6">Name</th>
+                  <th className="py-3 px-6">Website</th>
                   <th className="py-3 px-6">Plan</th>
                   <th className="py-3 px-6">Min App Version</th>
                   <th className="py-3 px-6">Status</th>
@@ -393,13 +468,13 @@ export default function SaasAdminDashboard() {
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                    <td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400">
                       Loading school tenants...
                     </td>
                   </tr>
                 ) : schools.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                    <td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400">
                       No schools registered yet.
                     </td>
                   </tr>
@@ -412,6 +487,9 @@ export default function SaasAdminDashboard() {
                           {school.code}
                         </td>
                         <td className="py-4 px-6 font-medium text-slate-900 dark:text-white">{school.name}</td>
+                        <td className="py-4 px-6 text-xs">
+                          {school.domains?.[0]?.hostname ? <a className="text-blue-700 dark:text-blue-300 underline" href={`https://${school.domains[0].hostname}`} target="_blank" rel="noreferrer">{school.domains[0].hostname}</a> : <span className="text-slate-400">No address</span>}
+                        </td>
                         <td className="py-4 px-6 text-xs text-slate-700 dark:text-slate-300">
                           <select
                             aria-label={`Subscription plan for ${school.name}`}

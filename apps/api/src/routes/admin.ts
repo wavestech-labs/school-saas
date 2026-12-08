@@ -4,6 +4,7 @@ import { SchoolRole } from '@school-saas/contracts';
 import { authenticateToken, requireSaasAdmin } from '../plugins/auth.js';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { attachSchoolDomain, checkVercelAlias, detachSchoolDomain, schoolDomainSuggestions, validateSchoolDomainSlug } from '../lib/vercel-domains.js';
 
 export async function adminRoutes(fastify: FastifyInstance) {
   const subscriptionPlans = new Set(['STANDARD', 'PREMIUM', 'ENTERPRISE']);
@@ -61,9 +62,38 @@ export async function adminRoutes(fastify: FastifyInstance) {
           },
           take: 1,
         },
+        domains: { where: { isPrimary: true }, take: 1 },
       },
     });
     return reply.send({ schools });
+  });
+
+  fastify.get('/school-domains/check', async (request, reply) => {
+    const { slug } = request.query as { slug?: string };
+    const normalized = (slug || '').trim().toLowerCase();
+    const validationError = validateSchoolDomainSlug(normalized);
+    if (validationError === 'INVALID') {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ADDRESS', message: 'Use 2–63 letters, numbers, or hyphens. Do not start or end with a hyphen.' });
+    }
+    if (validationError === 'RESERVED') return reply.status(400).send({ error: 'RESERVED_SCHOOL_ADDRESS', message: 'This school address is reserved. Choose another name.' });
+    const hostname = `${normalized}.vercel.app`;
+    const local = await prisma.schoolDomain.findUnique({ where: { hostname }, select: { id: true } });
+    if (local) return reply.send({ available: false, hostname, message: 'This address is already assigned to a school.' });
+
+    const result = await checkVercelAlias(hostname);
+    if (!result.ok) return reply.status(result.status).send({ error: result.error, message: result.message });
+    if (result.available) return reply.send({ available: true, hostname, url: `https://${hostname}`, suggestions: [] });
+
+    const suggestions: string[] = [];
+    for (const candidate of schoolDomainSuggestions(normalized)) {
+      const usedLocally = await prisma.schoolDomain.findUnique({ where: { hostname: candidate }, select: { id: true } });
+      if (usedLocally) continue;
+      const checked = await checkVercelAlias(candidate);
+      if (!checked.ok) break;
+      if (checked.available) suggestions.push(candidate);
+      if (suggestions.length === 3) break;
+    }
+    return reply.send({ available: false, hostname, message: 'This address is already in use.', suggestions });
   });
 
   // POST /v1/admin/schools - Coordinated Atomic School & Owner Account Provisioning
@@ -78,6 +108,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
       ownerName?: string;
       ownerPassword?: string;
       academicYear?: string;
+      domainSlug?: string;
     };
 
     if (typeof body.code !== 'string' || typeof body.name !== 'string' || !body.code.trim() || !body.name.trim()) {
@@ -89,6 +120,13 @@ export async function adminRoutes(fastify: FastifyInstance) {
 
     const schoolCode = body.code.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
     const schoolName = body.name.trim();
+    const domainSlug = (body.domainSlug || '').trim().toLowerCase();
+    const domainValidationError = validateSchoolDomainSlug(domainSlug);
+    if (domainValidationError === 'INVALID') {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ADDRESS', message: 'Enter a valid school address name (letters, numbers, and hyphens only).' });
+    }
+    if (domainValidationError === 'RESERVED') return reply.status(400).send({ error: 'RESERVED_SCHOOL_ADDRESS', message: 'This school address is reserved. Choose another name.' });
+    const hostname = `${domainSlug}.vercel.app`;
     if (body.ownerEmail !== undefined && typeof body.ownerEmail !== 'string') {
       return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'Owner email must be a string.' });
     }
@@ -131,6 +169,11 @@ export async function adminRoutes(fastify: FastifyInstance) {
       });
     }
 
+    const existingDomain = await prisma.schoolDomain.findUnique({ where: { hostname }, select: { id: true } });
+    if (existingDomain) {
+      return reply.status(409).send({ error: 'SCHOOL_ADDRESS_IN_USE', message: 'This school address is already assigned. Choose another address.' });
+    }
+
     const existingOwner = await prisma.user.findUnique({ where: { email: ownerEmail }, select: { id: true } });
 
     // 2. Coordinated Provisioning Transaction
@@ -139,7 +182,14 @@ export async function adminRoutes(fastify: FastifyInstance) {
     const academicYearName = body.academicYear?.trim() || `${currentYear}-${currentYear + 1}`;
     const trialEndsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
 
-    const provisioningResult = await prisma.$transaction(async (tx) => {
+    // Attach only after local validation is complete. If database setup fails,
+    // remove the alias so the project does not keep an orphan school address.
+    const domainAttach = await attachSchoolDomain(hostname);
+    if (!domainAttach.ok) return reply.status(domainAttach.status).send({ error: domainAttach.error, message: domainAttach.message });
+
+    let provisioningResult;
+    try {
+      provisioningResult = await prisma.$transaction(async (tx) => {
       // Step A: Create School Tenant Record
       const school = await tx.school.create({
         data: {
@@ -151,6 +201,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
           trialEndsAt,
         },
       });
+
+      await tx.schoolDomain.create({ data: { schoolId: school.id, hostname, isPrimary: true, status: 'ACTIVE' } });
 
       // The rest of provisioning writes school-scoped rows under forced RLS.
       // Carry this school context only for the duration of the transaction.
@@ -231,12 +283,17 @@ export async function adminRoutes(fastify: FastifyInstance) {
           name: academicYear.name,
         },
       };
-    });
+      });
+    } catch (error) {
+      await detachSchoolDomain(hostname);
+      throw error;
+    }
 
     return reply.status(201).send({
       success: true,
       message: `School "${schoolName}" and Owner Account "${ownerEmail}" successfully provisioned.`,
       ...provisioningResult,
+      domain: { hostname, url: `https://${hostname}` },
     });
   });
 

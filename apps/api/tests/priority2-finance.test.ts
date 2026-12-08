@@ -61,6 +61,7 @@ async function runPriority2FinanceVerification() {
     body: JSON.stringify({
       code: `finance-${ts}`,
       name: `Finance Academy ${ts}`,
+      domainSlug: `finance-${ts}`,
       ownerEmail,
       ownerPassword: commonPass,
     }),

@@ -48,6 +48,7 @@ test('Deep Testing 7: Complete Multi-Persona End-to-End SaaS Workflow', async (t
       payload: {
         code: `e2e-${Date.now()}`,
         name: 'Kendriya Vidyalaya Model School',
+        domainSlug: `kvm-${Date.now()}`,
         plan: 'ENTERPRISE',
         minAppVersion: '1.0.0',
       },

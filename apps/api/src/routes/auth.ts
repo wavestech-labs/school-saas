@@ -22,7 +22,19 @@ export async function authRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ error: 'VALIDATION_ERROR', details: parseResult.error.format() });
     }
 
-    const { email, password, schoolId } = parseResult.data;
+    const { email, password } = parseResult.data;
+    let schoolId = parseResult.data.schoolId;
+    if (parseResult.data.schoolDomain) {
+      const host = parseResult.data.schoolDomain.trim().toLowerCase().replace(/\.$/, '');
+      const domain = await prisma.schoolDomain.findUnique({ where: { hostname: host }, select: { schoolId: true, status: true } });
+      if (!domain || domain.status !== 'ACTIVE') {
+        return reply.status(404).send({ error: 'SCHOOL_DOMAIN_NOT_FOUND', message: 'This school address is not active.' });
+      }
+      if (schoolId && schoolId !== domain.schoolId) {
+        return reply.status(400).send({ error: 'SCHOOL_DOMAIN_MISMATCH', message: 'School address does not match the selected school.' });
+      }
+      schoolId = domain.schoolId;
+    }
 
     const user = await prisma.user.findUnique({
       where: { email: email.toLowerCase() },
@@ -117,6 +129,7 @@ export async function authRoutes(fastify: FastifyInstance) {
         id: user.id,
         email: user.email,
         isSaasAdmin: user.isSaasAdmin,
+        activeSchoolId: schoolId || null,
         mustChangePassword: user.mustChangePassword,
         memberships: user.memberships.map((m) => ({
           schoolId: m.schoolId,

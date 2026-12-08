@@ -36,7 +36,13 @@ export default function LoginPage() {
       const res = await fetch(`${API_BASE}/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          ...(typeof window !== 'undefined' && window.location.hostname !== (process.env.NEXT_PUBLIC_PLATFORM_HOST || 'wavesedu.vercel.app') && window.location.hostname.includes('.')
+            ? { schoolDomain: window.location.hostname.toLowerCase() }
+            : {}),
+        }),
       });
 
       const data = await res.json();
@@ -53,7 +59,8 @@ export default function LoginPage() {
         setActiveRole('SAAS_SUPER_ADMIN');
         router.push('/saas-admin');
       } else if (data.user.memberships && data.user.memberships.length > 0) {
-        const primaryMembership = data.user.memberships[0];
+        const primaryMembership = data.user.memberships.find((membership: { schoolId: string }) => membership.schoolId === data.user.activeSchoolId)
+          || data.user.memberships[0];
         setActiveSchoolId(primaryMembership.schoolId);
         setActiveRole(primaryMembership.role);
 

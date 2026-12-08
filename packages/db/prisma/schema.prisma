@@ -75,8 +75,24 @@ model School {
   feeStructures        FeeStructure[]
   feePayments          FeePayment[]
   notifications        Notification[]
+  domains              SchoolDomain[]
 
   @@map("schools")
+}
+
+model SchoolDomain {
+  id        String   @id @default(uuid()) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  hostname  String   @unique
+  isPrimary Boolean  @default(false) @map("is_primary")
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, isPrimary])
+  @@map("school_domains")
 }
 
 model User {
