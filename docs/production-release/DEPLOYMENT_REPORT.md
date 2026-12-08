@@ -5,11 +5,11 @@
 
 ## Deployment state
 
-- Current local branch: `codex/production-readiness`.
-- Checkout HEAD before current work: `d7422b65267e4d2aa1f459f8b894b040e257705d`.
+- Current branch: `codex/production-readiness`.
+- Commit `4111a81` (`feat: add shared school domain provisioning`) was pushed to the Waves GitHub remote on this preview branch using the Waves account.
 - Waves production web/API deployments shown as Ready were built from `main` commit `fa80aa0...`.
 - Production health URLs returned HTTP 500. No database migration was applied and no test school was created in production.
-- No commit was pushed, no merge was made, and no production release or rollback was performed.
+- No merge to `main`, production release, or rollback was performed.
 
 ## Why release stopped
 

@@ -32,7 +32,7 @@
 5. Run the configuration verifier and production health checks again.
 6. Apply the migration through the Waves Supabase migration workflow and verify the schema/row counts.
 7. Run a real Admin registration and school login workflow using a controlled, documented test entity; remove only that test entity after verification.
-8. Commit and push the reviewed changes to the approved Waves branch, then release through the Waves production process.
+8. Review the pushed preview commit `4111a81`; after all blockers clear, merge through the Waves production process.
 
 ## Evidence links
 
