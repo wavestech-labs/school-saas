@@ -9,7 +9,7 @@
 - Added configurable Main Admin plan prices, monthly/yearly renewal, default trial and grace days, support contacts, manual trial extension, and subscription history. Commit `098b32e` is pushed; CI run `48088875790` passed all three jobs.
 - Latest local `pnpm verify` passed on a disposable database: 63/63 API tests, full build, RLS/security/browser checks, encrypted backup restore and tamper checks, and 200 attendance batches with 1,400 persisted rows and 0 errors (178 ms p95).
 - A project-only 30-day Waves Vercel token is present in the project settings. The token page currently shows an older never-expiring token, but its rows failed to load consistently; I could not verify whether it is the exposed token or confirm its revocation. Do not assume it was revoked.
-- Built an unsigned internal Windows installer and recorded its SHA-256 in `WINDOWS_INSTALLER_REPORT.md`. It has not been installed or run.
+- Installed and launched the unsigned internal Windows installer on this PC after approval. The app showed the expected unavailable-service screen, and the retry button kept that screen visible. No credentials or school data were used; see `WINDOWS_INSTALLER_REPORT.md`.
 - Confirmed the Supabase production dashboard is Healthy, on Free with Nano compute, and shows no backups. The dashboard lists `school_trial_subscription` as the last migration; the school-domain migration remains unconfirmed in production.
 - Updated existing production-release reports with test and configuration results. `research_notes/` was preserved and excluded from the commit.
 
