@@ -30,6 +30,17 @@ const TEACHING_ELIGIBLE_ROLES = new Set<string>([
   SchoolRole.CLASS_TEACHER,
 ]);
 
+class FeePaymentConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FeePaymentConflictError';
+  }
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return !!error && typeof error === 'object' && (error as { code?: unknown }).code === 'P2002';
+}
+
 async function getSchoolTodayDate(schoolId: string): Promise<Date> {
   const s = await prisma.school.findUnique({ where: { id: schoolId }, select: { timezone: true } });
   const tz = s?.timezone || 'Asia/Kolkata';
@@ -2959,25 +2970,47 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       if (amountToPay <= BigInt(0)) {
         return reply.status(400).send({ error: 'INVALID_AMOUNT', message: 'Payment amount must be greater than 0' });
       }
+      const paymentMode = body.paymentMode || 'CASH';
+
+      const matchesPaymentRequest = (payment: {
+        invoiceId: string;
+        amountPaise: bigint;
+        paymentMode: string;
+        collectedBy: string;
+      }) => payment.invoiceId === body.invoiceId
+        && payment.amountPaise === amountToPay
+        && payment.paymentMode === paymentMode
+        && payment.collectedBy === cashierUserId;
+
+      const replayResponse = (payment: {
+        id: string;
+        receiptNo: string;
+        amountPaise: bigint;
+        paymentMode: string;
+        paymentDate: Date;
+      }) => ({
+        invoice: { id: body.invoiceId },
+        receipt: {
+          paymentId: payment.id,
+          receiptNo: payment.receiptNo,
+          receiptHash: 'idempotent-replay',
+          amountCollectedRupees: (Number(payment.amountPaise) / 100).toFixed(2),
+          paymentMode: payment.paymentMode,
+          collectedAt: payment.paymentDate.toISOString(),
+        },
+        idempotentReplay: true,
+      });
 
       // Idempotency: if key provided, check for existing payment with same key
       if (body.idempotencyKey) {
         const existingPayment = await withTenantContext(schoolId, (tx) => tx.feePayment.findFirst({
-          where: { schoolId, remarks: `IDEMPOTENCY:${body.idempotencyKey}` },
+          where: { schoolId, idempotencyKey: body.idempotencyKey },
         }));
         if (existingPayment) {
-          return reply.send({
-            invoice: { id: body.invoiceId },
-            receipt: {
-              paymentId: existingPayment.id,
-              receiptNo: existingPayment.receiptNo,
-              receiptHash: 'idempotent-replay',
-              amountCollectedRupees: (Number(existingPayment.amountPaise) / 100).toFixed(2),
-              paymentMode: existingPayment.paymentMode,
-              collectedAt: existingPayment.paymentDate.toISOString(),
-            },
-            idempotentReplay: true,
-          });
+          if (!matchesPaymentRequest(existingPayment)) {
+            return reply.status(409).send({ error: 'IDEMPOTENCY_KEY_REUSED', message: 'This payment key was already used for a different payment.' });
+          }
+          return reply.send(replayResponse(existingPayment));
         }
       }
 
@@ -3008,11 +3041,42 @@ export async function schoolRoutes(fastify: FastifyInstance) {
 
       try {
         const result = await withTenantContext(schoolId, async (tx) => {
-        // Re-read inside transaction for consistency
+        // Serialize cashier updates for this invoice. Re-read only after the
+        // row lock so concurrent payments calculate against the latest balance.
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM fee_invoices
+          WHERE id = ${body.invoiceId}::uuid AND school_id = ${schoolId}::uuid
+          FOR UPDATE
+        `;
+
+        // Concurrent retries may have completed while this request waited.
+        if (body.idempotencyKey) {
+          const replay = await tx.feePayment.findFirst({
+            where: { schoolId, idempotencyKey: body.idempotencyKey },
+          });
+          if (replay) {
+            if (!matchesPaymentRequest(replay)) {
+              throw new FeePaymentConflictError('This payment key was already used for a different payment.');
+            }
+            return replayResponse(replay);
+          }
+        }
+
+        // Re-read inside the locked transaction for current state.
         const invoice = await tx.feeInvoice.findFirstOrThrow({
           where: { id: body.invoiceId, schoolId },
           include: { student: true },
         });
+
+        if (invoice.status === 'CANCELLED') {
+          throw new FeePaymentConflictError('Cannot collect payment on a cancelled invoice.');
+        }
+        if (invoice.status === 'PAID') {
+          throw new FeePaymentConflictError('Invoice is already fully paid.');
+        }
+        if (invoice.student.status === 'TRANSFERRED' || invoice.student.status === 'GRADUATED') {
+          throw new FeePaymentConflictError(`Cannot collect payment for ${invoice.student.status.toLowerCase()} student.`);
+        }
 
         const newPaid = invoice.paidPaise + amountToPay;
         if (newPaid > invoice.totalPaise) {
@@ -3044,9 +3108,10 @@ export async function schoolRoutes(fastify: FastifyInstance) {
             invoiceId: invoice.id,
             receiptNo,
             amountPaise: amountToPay,
-            paymentMode: body.paymentMode || 'CASH',
+            paymentMode,
             referenceNo: body.remarks || null,
             collectedBy: cashierUserId,
+            idempotencyKey: body.idempotencyKey,
             remarks: body.idempotencyKey
               ? `IDEMPOTENCY:${body.idempotencyKey}`
               : body.remarks || 'Cashier counter receipt',
@@ -3067,7 +3132,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
               receiptHash,
               amountPaise: amountToPay.toString(),
               totalPaidPaise: newPaid.toString(),
-              paymentMode: body.paymentMode || 'CASH',
+              paymentMode,
               remarks: body.remarks || 'Cashier counter receipt',
             },
           },
@@ -3116,7 +3181,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
             classSection: invoice.student.classSection,
             amountCollectedRupees: (Number(amountToPay) / 100).toFixed(2),
             remainingDuesRupees: (Number(invoice.totalPaise - newPaid) / 100).toFixed(2),
-            paymentMode: body.paymentMode || 'CASH',
+            paymentMode,
             collectedAt: paymentRecord.paymentDate.toISOString(),
           },
         };
@@ -3124,6 +3189,35 @@ export async function schoolRoutes(fastify: FastifyInstance) {
 
         return reply.send(result);
       } catch (err: unknown) {
+        if (err instanceof FeePaymentConflictError) {
+          const message = err.message;
+          if (message.includes('payment key')) {
+            return reply.status(409).send({ error: 'IDEMPOTENCY_KEY_REUSED', message });
+          }
+          if (message.includes('cancelled invoice')) {
+            return reply.status(409).send({ error: 'INVOICE_CANCELLED', message });
+          }
+          if (message.includes('student')) {
+            return reply.status(409).send({ error: 'STUDENT_INACTIVE', message });
+          }
+          return reply.status(409).send({ error: 'INVOICE_ALREADY_PAID', message });
+        }
+
+        if (isUniqueConstraintError(err) && body.idempotencyKey) {
+          // A different invoice can be locked by another request using the
+          // same tenant idempotency key. Return its saved result only when the
+          // whole request matches; otherwise reject reuse of the key.
+          const existingPayment = await withTenantContext(schoolId, (tx) => tx.feePayment.findFirst({
+            where: { schoolId, idempotencyKey: body.idempotencyKey },
+          }));
+          if (existingPayment) {
+            if (!matchesPaymentRequest(existingPayment)) {
+              return reply.status(409).send({ error: 'IDEMPOTENCY_KEY_REUSED', message: 'This payment key was already used for a different payment.' });
+            }
+            return reply.send(replayResponse(existingPayment));
+          }
+        }
+
         const msg = err instanceof Error ? err.message : 'Payment collection failed';
         if (msg.includes('Overpayment')) {
           return reply.status(400).send({ error: 'OVERPAYMENT', message: msg });

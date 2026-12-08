@@ -235,4 +235,74 @@ test('Deep Testing 3: Concurrency & Race-Condition Verification', async (t) => {
 
     assert.equal(marks.length, 1, 'Only 1 student mark row must exist');
   });
+
+  // ---------------------------------------------------------------------------
+  // 5. Fee payment idempotency and invoice balance locking
+  // ---------------------------------------------------------------------------
+  await t.test('5. Concurrent cashier retries create exactly one payment', async () => {
+    const academicYear = await prisma.academicYear.findFirstOrThrow({
+      where: { schoolId: schoolA.id, isCurrent: true },
+    });
+    const invoice = await prisma.feeInvoice.create({
+      data: {
+        schoolId: schoolA.id,
+        studentId: students[0].id,
+        academicYearId: academicYear.id,
+        totalPaise: 1000n,
+        paidPaise: 0n,
+        dueDate: new Date('2040-01-01'),
+        status: 'PENDING',
+      },
+    });
+    const idempotencyKey = `fee-retry-${Date.now()}`;
+    const requests = Array.from({ length: 5 }, () => app.inject({
+      method: 'POST',
+      url: '/v1/school/cashier/collect',
+      headers: { authorization: `Bearer ${adminToken}`, 'x-school-id': schoolA.id },
+      payload: { invoiceId: invoice.id, amountPaise: '1000', paymentMode: 'CASH', idempotencyKey },
+    }));
+
+    const responses = await Promise.all(requests);
+    assert.ok(
+      responses.every((response) => response.statusCode === 200),
+      `Expected 200 for every replay; got ${JSON.stringify(responses.map((response) => ({ statusCode: response.statusCode, body: response.body })))}`,
+    );
+    assert.equal(responses.filter((response) => response.json().idempotentReplay === true).length, 4);
+    assert.equal(await prisma.feePayment.count({ where: { schoolId: schoolA.id, invoiceId: invoice.id } }), 1);
+    assert.equal((await prisma.feeInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).paidPaise, 1000n);
+  });
+
+  await t.test('6. Concurrent cashier payments cannot lose updates or overpay', async () => {
+    const academicYear = await prisma.academicYear.findFirstOrThrow({
+      where: { schoolId: schoolA.id, isCurrent: true },
+    });
+    const invoice = await prisma.feeInvoice.create({
+      data: {
+        schoolId: schoolA.id,
+        studentId: students[1].id,
+        academicYearId: academicYear.id,
+        totalPaise: 1000n,
+        paidPaise: 0n,
+        dueDate: new Date('2040-01-02'),
+        status: 'PENDING',
+      },
+    });
+    const requests = Array.from({ length: 3 }, (_, index) => app.inject({
+      method: 'POST',
+      url: '/v1/school/cashier/collect',
+      headers: { authorization: `Bearer ${adminToken}`, 'x-school-id': schoolA.id },
+      payload: {
+        invoiceId: invoice.id,
+        amountPaise: '600',
+        paymentMode: 'CASH',
+        idempotencyKey: `fee-balance-${Date.now()}-${index}`,
+      },
+    }));
+
+    const responses = await Promise.all(requests);
+    assert.equal(responses.filter((response) => response.statusCode === 200).length, 1);
+    assert.equal(responses.filter((response) => response.statusCode === 400 && response.json().error === 'OVERPAYMENT').length, 2);
+    assert.equal(await prisma.feePayment.count({ where: { schoolId: schoolA.id, invoiceId: invoice.id } }), 1);
+    assert.equal((await prisma.feeInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).paidPaise, 600n);
+  });
 });

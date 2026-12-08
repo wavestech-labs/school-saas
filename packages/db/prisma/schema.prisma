@@ -624,6 +624,7 @@ model FeePayment {
   collectedBy String   @map("collected_by") @db.Uuid
   paymentDate DateTime @default(now()) @map("payment_date")
   remarks     String?
+  idempotencyKey String? @map("idempotency_key")
   createdAt   DateTime @default(now()) @map("created_at")
 
   school    School     @relation(fields: [schoolId], references: [id], onDelete: Restrict)
@@ -631,6 +632,7 @@ model FeePayment {
   collector User       @relation(fields: [collectedBy], references: [id], onDelete: Restrict)
 
   @@unique([schoolId, receiptNo])
+  @@unique([schoolId, idempotencyKey])
   @@index([schoolId, invoiceId])
   @@index([schoolId, paymentDate])
   @@index([invoiceId])

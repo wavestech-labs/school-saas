@@ -1,53 +1,53 @@
 # Production readiness report
 
 **Date:** 2026-12-08
-**Final status:** **NOT READY FOR A SCHOOL**
+**Status:** **NOT READY FOR SCHOOL USE**
 
-## Completed
+## Completed in this task
 
-- Verified the correct Waves GitHub, Vercel, and Supabase resources without using or changing personal accounts, `school-saas-staging`, or `waves-platform`.
-- Confirmed the production Supabase project, its Free plan, and its empty school/user tables. No production data was changed.
-- Confirmed Vercel Hobby plan, production project/domain, Vercel token secret name, and GitHub `SCHOOL_SAAS_WEB_URL` secret name. Secret values remain hidden; token identity and website value cannot be verified.
-- Local full `pnpm verify` passed against disposable resources, including build, security/RLS, local backup/restore, and browser workflows.
-- Fixed attendance race handling: exact retries now succeed without rewriting data; changed or conflicting submissions receive 409; transient serialization/deadlock errors receive bounded retries and a 503 if still busy.
-- Latest local full verification passed all 61 API tests, RLS/security and browser suites, an encrypted restore/tamper drill, and 200 attendance batches with 1,400 persisted rows, zero errors, and 356 ms p95 latency.
-- Revoked the exposed never-expiring Vercel token. Created a new `school-saas` project-only token expiring in 30 days and saved it as the Production `VERCEL_TOKEN` secret. Vercel says a new deployment is required for it to take effect; no deployment was started.
-- Reviewed existing school-domain and subscription code. The code supports one shared project, school hostnames, address suggestions, and a 15-day default trial.
-- Wrote the requested detailed reports in this folder.
+- Fixed attendance inserts so identical retries are safe, changed submissions get HTTP 409, and database serialization/deadlock conflicts retry a bounded number of times.
+- Pushed commit `2f11990` to `codex/production-readiness`. GitHub CI run `48080741078` is still running; no production merge or deployment was made.
+- Full local `pnpm verify` passed against disposable databases: 63/63 API tests, build, RLS/security and browser role checks, encrypted backup/restore/tamper checks, and 200 attendance batches with 1,400 real rows, 0 errors, p95 341 ms.
+- The cashier-payment fix uses row locking and a unique idempotency key. The migration and tests pass locally; the change is not yet in the pushed commit or remote CI.
+- Replaced the exposed Vercel token with a project-only 30-day token in the Waves `school-saas` Production secret and revoked the exposed token. Vercel requires a new deployment before that secret is active.
+- Built an unsigned internal Windows installer and recorded its SHA-256 in `WINDOWS_INSTALLER_REPORT.md`. It has not been installed or run.
+- Confirmed the Supabase production dashboard is Healthy, on Free with Nano compute, and shows no backups. The dashboard lists `school_trial_subscription` as the last migration; the school-domain migration remains unconfirmed in production.
+- Updated existing production-release reports with test and configuration results. `research_notes/` was preserved and excluded from the commit.
 
-## Blocks release
+## Release blockers
 
-1. Vercel team is Hobby and is not eligible for this commercial SaaS use. No upgrade/purchase was made.
-2. Supabase is Free; dashboard showed no backups. There is no off-site encrypted backup, retention, alerting, or production restore rehearsal.
-3. Production runtime has incomplete settings; the config verifier reports 24 issues. Live production health previously returned HTTP 500.
-4. The production school-domain migration is not applied and cannot safely be applied before recovery is ready.
-5. No verified SMTP sender/provider or successful production email test.
-6. Latest GitHub CI run #35 failed the attendance concurrency test with HTTP 500. The fix passes locally; a new remote CI run is pending push.
-7. No Windows installer artifact was generated, installed, or launch-tested. No signed installer exists.
-8. Billing lacks configured prices, grace periods, renewals, payment history, billing notifications, and support contact. No commercial terms were invented.
-9. No live production sign-in, school registration, owner workflow, domain provisioning, SSL, or tenant-isolation test was completed.
+1. **Hosting:** Vercel is Hobby, which does not allow commercial use. No purchase or migration was made.
+2. **Recovery:** Supabase shows no backup. There is no verified off-site encrypted copy, retention/alerting, or production-derived restore drill.
+3. **Runtime:** The production config checker reports 24 missing or invalid settings; the public health endpoints previously returned HTTP 500. No production database credentials were entered.
+4. **Database:** The production migration state needs confirmation and the school-domain migration is not shown as applied. Do not migrate until backup and restore are verified.
+5. **Email:** No verified sender/provider or live recovery-email test.
+6. **CI:** New GitHub CI run `48080741078` was in progress at last check. Its result is still required.
+7. **Windows:** Installer is unsigned and internal only. Installation and sign-in against an isolated healthy service are untested.
+8. **Fee concurrency:** The local row-lock/idempotency fix and race tests pass, but this code has not yet been pushed or checked by remote CI. Do not process real payments until remote CI passes and migration is reviewed for production data.
+9. **Subscriptions:** Trial and manual paid-through handling exist, and a quote calculator exists. Persistent pricing settings, grace periods, renewal/payment history, notifications, and support settings are incomplete.
+10. **Live client workflow:** No live school sign-in, onboarding, domain/SSL, or production tenant-isolation check has passed.
 
-## Changes and safety
+## Cost and hosting recommendation
 
-- No production deployment, merge, database write/migration, paid upgrade, purchase, or credential rotation was performed.
-- No production dummy data was created.
-- Existing untracked `research_notes/` was preserved.
+- Current actual recurring infrastructure cost: **$0/month** (Vercel Hobby + Supabase Free); this is not eligible/reliable for a paid school SaaS.
+- Least-change production path: Vercel Pro at $20/month plus Supabase Pro at $25/month, approximately **$45/month before taxes and usage overages**. No upgrade was purchased.
+- Cloudflare Workers Paid plus Supabase Pro has a lower advertised base of about **$30/month**, but requires a real compatibility proof of concept for this Next.js/Fastify/Prisma app and does not preserve the preferred `*.vercel.app` school-domain model. Do not migrate until that POC passes.
 
-## Required owner decisions
+## Decisions still needed
 
-- Select hosting that permits commercial use and choose an approved place for production secrets/backups, without exposing credentials in chat.
-- Provide/verify a sender domain and school email service if one is not already available.
-- Approve price and billing/support terms before activating billing.
-- Decide whether an unsigned installer is acceptable for a limited pilot; do not distribute it broadly without signing.
+- Approve a commercial hosting budget/plan and an approved off-site backup destination.
+- Provide/verify the sender domain and permitted email service.
+- Set actual subscription prices, grace and renewal terms, support contact, and any legal terms before activation.
+- Confirm per-action approval to install and run the unsigned installer for internal testing; do not distribute it to a school.
 
-## Evidence
+## Detailed evidence
 
-- [Configuration](PRODUCTION_CONFIGURATION_REPORT.md)
-- [Database](DATABASE_READINESS_REPORT.md)
+- [Production configuration](PRODUCTION_CONFIGURATION_REPORT.md)
+- [Database readiness](DATABASE_READINESS_REPORT.md)
 - [Backup and restore](BACKUP_AND_RESTORE_REPORT.md)
-- [Email](EMAIL_VERIFICATION_REPORT.md)
-- [Security](SECURITY_AUDIT_REPORT.md)
-- [Functional tests](FUNCTIONAL_TESTING_REPORT.md)
+- [Email verification](EMAIL_VERIFICATION_REPORT.md)
+- [Security audit](SECURITY_AUDIT_REPORT.md)
+- [Functional testing](FUNCTIONAL_TESTING_REPORT.md)
 - [Windows installer](WINDOWS_INSTALLER_REPORT.md)
-- [Subscription](SUBSCRIPTION_READINESS_REPORT.md)
-- [Deployment](DEPLOYMENT_REPORT.md)
+- [Subscription readiness](SUBSCRIPTION_READINESS_REPORT.md)
+- [Deployment status](DEPLOYMENT_REPORT.md)
