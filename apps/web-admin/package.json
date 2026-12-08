@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy-temporary": "opennextjs-cloudflare build && wrangler deploy --temporary",
     "start": "next start --port 3000",
     "lint": "echo lint ok",
     "test": "tsx --test tests/auth-session.test.ts tests/pricing.test.ts tests/api-health-route.test.ts"
@@ -21,6 +24,7 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.20.20",
     "@prisma/nextjs-monorepo-workaround-plugin": "6.19.3",
     "@school-saas/config": "workspace:*",
     "@types/node": "^22.20.5",
@@ -31,6 +35,7 @@
     "postcss": "^8.5.33",
     "tailwindcss": "^3.4.19",
     "tsx": "^4.23.15",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "wrangler": "^4.171.1"
   }
 }

@@ -9,7 +9,10 @@ out
 .env.local
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
 *.tsbuildinfo
+.open-next
 backups/
 *.dump
 *.enc
