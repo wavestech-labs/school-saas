@@ -1,7 +1,14 @@
 # Vercel configuration report
 
 **Date:** 2026-12-08
-**Status:** INCOMPLETE — no production settings were changed.
+**Status:** INCOMPLETE — one secret name is present, but the runtime remains unconfigured and unhealthy.
+
+## Latest check (2026-12-08)
+
+- `VERCEL_TOKEN` appears as a Production secret on `school-saas`; the dashboard says a new deployment is needed for it to take effect.
+- The previously exposed, never-expiring token `Key09` was revoked. A replacement token was created for the Waves `school-saas` project with a 30-day expiration and saved as the project's Production `VERCEL_TOKEN` secret. Its value is never included in these notes. It has not yet been exercised by a new deployment.
+- GitHub repository secret `SCHOOL_SAAS_WEB_URL` is present by name. GitHub hides the value; its URL is unverified.
+- No deployment was triggered.
 
 ## Projects
 
@@ -21,7 +28,7 @@ Values were kept masked. No secrets were revealed or copied. The frontend projec
 - Backup passphrase and a separate backup destination
 - `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, and `VERCEL_PROJECT_ID` for the domain-provisioning code
 
-The production configuration verifier reported 24 issues, including missing database, email, backup, URL, and JWT settings. The API project has no production environment variables. No key was created and no values were entered.
+The production configuration verifier reported 24 issues, including missing database, email, backup, URL, and JWT settings. The API project has no production environment variables. The replacement Vercel token is the only value changed; no database, JWT, email, or backup settings were added.
 
 ## Live checks
 

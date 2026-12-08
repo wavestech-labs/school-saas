@@ -1,43 +1,53 @@
 # Production readiness report
 
 **Date:** 2026-12-08
-**Final status:** **NOT READY**
+**Final status:** **NOT READY FOR A SCHOOL**
 
-## Completed in this checkout
+## Completed
 
-- Audited the Waves Vercel and Supabase project selection without using the personal accounts or changing unrelated projects.
-- Added shared-project school-domain registration, suggestions, server-side Vercel integration, tenant-domain login mapping, reserved-name checks, canonical database constraints, and local tests.
-- Fixed a migration portability issue found by local verification.
-- Full disposable-database build, migration, security, backup/restore, load, and browser verification passed.
-- Vercel created a Ready preview deployment for commit `3daffee`; the preview health endpoint did not return the expected JSON, so this confirms the build only.
-- Created the eight requested reports in this folder.
+- Verified the correct Waves GitHub, Vercel, and Supabase resources without using or changing personal accounts, `school-saas-staging`, or `waves-platform`.
+- Confirmed the production Supabase project, its Free plan, and its empty school/user tables. No production data was changed.
+- Confirmed Vercel Hobby plan, production project/domain, Vercel token secret name, and GitHub `SCHOOL_SAAS_WEB_URL` secret name. Secret values remain hidden; token identity and website value cannot be verified.
+- Local full `pnpm verify` passed against disposable resources, including build, security/RLS, local backup/restore, and browser workflows.
+- Fixed attendance race handling: exact retries now succeed without rewriting data; changed or conflicting submissions receive 409; transient serialization/deadlock errors receive bounded retries and a 503 if still busy.
+- Latest local full verification passed all 61 API tests, RLS/security and browser suites, an encrypted restore/tamper drill, and 200 attendance batches with 1,400 persisted rows, zero errors, and 356 ms p95 latency.
+- Revoked the exposed never-expiring Vercel token. Created a new `school-saas` project-only token expiring in 30 days and saved it as the Production `VERCEL_TOKEN` secret. Vercel says a new deployment is required for it to take effect; no deployment was started.
+- Reviewed existing school-domain and subscription code. The code supports one shared project, school hostnames, address suggestions, and a 15-day default trial.
+- Wrote the requested detailed reports in this folder.
 
-## Blockers before a school can use it
+## Blocks release
 
-1. Production web and API health checks return HTTP 500.
-2. The `school-saas` production project has only `NEXT_PUBLIC_API_URL`, `WEB_APP_URL`, and `CORS_ORIGINS`; the separate API project has no variables. The configuration gate reports 24 missing/invalid settings.
-3. No verified off-site encrypted backup, retention, monitoring, or production restore rehearsal exists. Supabase organization is Free; official guidance says Free projects should export and keep their own off-site backups.
-4. The school-domain migration has not been applied to production.
-5. No Vercel domain credential is configured, so live address availability/attachment cannot be tested.
-6. Domain flow, SSL, retry and failure recovery have not been verified against production.
-7. `pnpm lint` is currently a no-op in packages; it does not run a linter.
-8. Current Hobby domain quota is 50 domains per project. One address per school therefore has a hard capacity limit unless the architecture changes or the plan changes.
-9. No production sign-in, school registration, owner login, or cross-tenant browser check could be completed.
+1. Vercel team is Hobby and is not eligible for this commercial SaaS use. No upgrade/purchase was made.
+2. Supabase is Free; dashboard showed no backups. There is no off-site encrypted backup, retention, alerting, or production restore rehearsal.
+3. Production runtime has incomplete settings; the config verifier reports 24 issues. Live production health previously returned HTTP 500.
+4. The production school-domain migration is not applied and cannot safely be applied before recovery is ready.
+5. No verified SMTP sender/provider or successful production email test.
+6. Latest GitHub CI run #35 failed the attendance concurrency test with HTTP 500. The fix passes locally; a new remote CI run is pending push.
+7. No Windows installer artifact was generated, installed, or launch-tested. No signed installer exists.
+8. Billing lacks configured prices, grace periods, renewals, payment history, billing notifications, and support contact. No commercial terms were invented.
+9. No live production sign-in, school registration, owner workflow, domain provisioning, SSL, or tenant-isolation test was completed.
 
-## Next steps
+## Changes and safety
 
-1. Agree on an off-site encrypted backup destination that is already available and does not require an unapproved purchase or plan upgrade.
-2. Create and verify a restorable production backup.
-3. Configure database, JWT, SMTP, backup, URL, and domain settings only in the correct server-side Waves Vercel runtime.
-4. Diagnose the Vercel function errors and make health endpoints return 200 before release.
-5. Run the configuration verifier and production health checks again.
-6. Apply the migration through the Waves Supabase migration workflow and verify the schema/row counts.
-7. Run a real Admin registration and school login workflow using a controlled, documented test entity; remove only that test entity after verification.
-8. Review the pushed preview commit `4111a81`; after all blockers clear, merge through the Waves production process.
+- No production deployment, merge, database write/migration, paid upgrade, purchase, or credential rotation was performed.
+- No production dummy data was created.
+- Existing untracked `research_notes/` was preserved.
 
-## Evidence links
+## Required owner decisions
 
-- [Waves Vercel project: school-saas](https://vercel.com/waves-tech-dev-ops/school-saas)
-- [Waves Supabase production project](https://supabase.com/dashboard/project/glnpzsbtjuyswwnpksmn)
-- [Vercel domain limits](https://vercel.com/docs/limits)
-- [Supabase backups](https://supabase.com/docs/guides/platform/backups)
+- Select hosting that permits commercial use and choose an approved place for production secrets/backups, without exposing credentials in chat.
+- Provide/verify a sender domain and school email service if one is not already available.
+- Approve price and billing/support terms before activating billing.
+- Decide whether an unsigned installer is acceptable for a limited pilot; do not distribute it broadly without signing.
+
+## Evidence
+
+- [Configuration](PRODUCTION_CONFIGURATION_REPORT.md)
+- [Database](DATABASE_READINESS_REPORT.md)
+- [Backup and restore](BACKUP_AND_RESTORE_REPORT.md)
+- [Email](EMAIL_VERIFICATION_REPORT.md)
+- [Security](SECURITY_AUDIT_REPORT.md)
+- [Functional tests](FUNCTIONAL_TESTING_REPORT.md)
+- [Windows installer](WINDOWS_INSTALLER_REPORT.md)
+- [Subscription](SUBSCRIPTION_READINESS_REPORT.md)
+- [Deployment](DEPLOYMENT_REPORT.md)

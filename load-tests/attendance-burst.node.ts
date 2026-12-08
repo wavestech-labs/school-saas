@@ -49,7 +49,9 @@ async function runLoadBenchmark() {
   let successCount = 0;
 
   const startTime = Date.now();
-  const baseDate = '2026-11-28';
+  // Give every batch a distinct date so the benchmark measures concurrent
+  // inserts, not 200 conflicting edits to the same 7 attendance rows.
+  const baseDate = Date.UTC(2040, 0, 1);
 
   // Worker task
   let requestIndex = 0;
@@ -64,6 +66,7 @@ async function runLoadBenchmark() {
       }));
 
       const idempotencyKey = `bench-load-${workerId}-${currentReq}-${Date.now()}`;
+      const attendanceDate = new Date(baseDate + currentReq * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const reqStart = performance.now();
 
       try {
@@ -75,7 +78,7 @@ async function runLoadBenchmark() {
             'x-school-id': schoolA.id,
           },
           payload: {
-            date: baseDate,
+            date: attendanceDate,
             records,
             idempotencyKey,
           },
@@ -111,6 +114,15 @@ async function runLoadBenchmark() {
   const max = latencies[latencies.length - 1];
   const rps = Math.round((TOTAL_REQUESTS / (totalDurationMs / 1000)) * 10) / 10;
   const recordsSaved = successCount * studentIds.length;
+  const persistedCount = await prisma.attendanceRecord.count({
+    where: {
+      schoolId: schoolA.id,
+      attendanceDate: {
+        gte: new Date('2040-01-01T00:00:00.000Z'),
+        lt: new Date('2040-07-20T00:00:00.000Z'),
+      },
+    },
+  });
   const recordsPerSec = Math.round((recordsSaved / (totalDurationMs / 1000)) * 10) / 10;
 
   console.log('\n================================================================');
@@ -118,6 +130,7 @@ async function runLoadBenchmark() {
   console.log('================================================================');
   console.log(`  Total Batches Submitted : ${TOTAL_REQUESTS}`);
   console.log(`  Student Records Saved   : ${recordsSaved}`);
+  console.log(`  Persisted Rows Verified : ${persistedCount}`);
   console.log(`  Total Test Duration     : ${(totalDurationMs / 1000).toFixed(2)}s`);
   console.log(`  Throughput (Batches)    : ${rps} req/sec`);
   console.log(`  Throughput (Records)    : ${recordsPerSec} records/sec`);
@@ -135,6 +148,9 @@ async function runLoadBenchmark() {
   }
   if (errorCount > 0) {
     throw new Error(`ERROR BREACH: ${errorCount} requests failed during stress test!`);
+  }
+  if (persistedCount !== recordsSaved) {
+    throw new Error(`DATA BREACH: expected ${recordsSaved} attendance rows, found ${persistedCount}!`);
   }
 
   console.log('ALL LOAD & STRESS SLA THRESHOLDS VERIFIED AND PASSED!\n');

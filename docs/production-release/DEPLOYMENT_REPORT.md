@@ -1,25 +1,21 @@
 # Deployment report
 
 **Date:** 2026-12-08
-**Result:** NO PRODUCTION DEPLOYMENT
+**Status:** NO PRODUCTION DEPLOYMENT
 
-## Deployment state
+## Verified
 
-- Current branch: `codex/production-readiness`.
-- Commit `4111a81` (`feat: add shared school domain provisioning`) was pushed to the Waves GitHub remote on this preview branch using the Waves account.
-- Vercel built preview commit `3daffee` on `codex/production-readiness` and marked it Ready at `school-saas-5zeadeuh4-waves-tech-dev-ops.vercel.app`. Its `/api/health/live` request returned HTML instead of the expected JSON health result, so preview runtime health remains unconfirmed.
-- Waves production web/API deployments shown as Ready were built from `main` commit `fa80aa0...`.
-- Production health URLs returned HTTP 500. No database migration was applied and no test school was created in production.
-- No merge to `main`, production release, or rollback was performed.
+- Waves repository: `wavestech-labs/school-saas`; branch: `codex/production-readiness`.
+- No merge to `main`, production deployment, production migration, or rollback was performed.
+- GitHub Actions shows latest run #35 failed: code quality/type check passed, Windows package check passed, database/RLS/integration job failed. Two concurrency test cases failed; see `FUNCTIONAL_TESTING_REPORT.md`.
+- GitHub repository secret `SCHOOL_SAAS_WEB_URL` exists by name. Its value is masked and cannot be verified from settings.
+- Vercel `VERCEL_TOKEN` production secret is present by name. The configured value's identity/scope is unverified; account metadata showed an approved project-scoped 30-day token and a separate never-expiring token.
+- Production health endpoints previously returned HTTP 500. No release smoke test can pass in this state.
 
-## Why release stopped
+## Release gate
 
-1. Production Vercel runtime settings are incomplete; the production configuration verifier reports 24 issues.
-2. Both deployed health routes return HTTP 500.
-3. There is no verified off-site backup or restore rehearsal for the production database.
-4. The new domain provisioning integration has only been simulated in local tests, not exercised against Vercel.
-5. The production browser flow cannot run until health, database access, and an authorized Admin test account are ready.
+The Waves Vercel team is on Hobby, which is for personal/non-commercial use; this commercial school SaaS cannot be released there under the current plan. Do not upgrade or purchase anything automatically. The app also lacks verified production settings and recovery. No deployment was attempted.
 
 ## Recovery
 
-After a future, reviewed release, use Vercel's project deployments page to promote the last known-good deployment if runtime checks fail. Keep the database migration additive and use a verified backup before any production schema write. Never restore a snapshot over live production without reviewing the exact restore point and its data-loss impact.
+After the owner selects commercially eligible hosting without an unapproved purchase, verifies secrets, configures and rehearses backups, and CI passes, release through the Waves workflow and verify health, sign-in, database access, tenant routing, and rollback.

@@ -29,6 +29,7 @@ export type BulkAttendanceRequest = z.infer<typeof BulkAttendanceRequestSchema>;
 export const BulkAttendanceResponseSchema = z.object({
   success: z.boolean(),
   count: z.number(),
+  duplicatesIgnored: z.number().optional(),
   idempotencyKey: z.string(),
 });
 

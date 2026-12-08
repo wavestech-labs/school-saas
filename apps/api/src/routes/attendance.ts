@@ -3,6 +3,23 @@ import { SchoolRole, BulkAttendanceRequestSchema } from '@school-saas/contracts'
 import { prisma, withTenantContext } from '@school-saas/db';
 import { authenticateToken, requireActiveSchool, requireSchoolRole } from '../plugins/auth.js';
 
+class AttendanceConflictError extends Error {
+  constructor() {
+    super('Attendance already exists for one or more students on this date. Reload the list before making a change.');
+    this.name = 'AttendanceConflictError';
+  }
+}
+
+function isRetryableTransactionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { code?: unknown; meta?: { code?: unknown } };
+  return candidate.code === 'P2034' || candidate.meta?.code === '40001' || candidate.meta?.code === '40P01';
+}
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
 export async function attendanceRoutes(fastify: FastifyInstance) {
   // GET /v1/attendance?date=YYYY-MM-DD
   fastify.get(
@@ -69,33 +86,112 @@ export async function attendanceRoutes(fastify: FastifyInstance) {
       const markerId = request.userPayload!.userId;
       const attendanceDate = new Date(date);
 
-      // Execute within PostgreSQL RLS Tenant Context
-      const result = await withTenantContext(schoolId, async (tx) => {
-        // Validate relational ownership inside the same RLS-scoped transaction.
-        const ownedStudentCount = await tx.student.count({
-          where: { schoolId, id: { in: records.map((record) => record.studentId) } },
-        });
-        if (ownedStudentCount !== records.length) {
-          return { invalidStudent: true as const, count: 0 };
-        }
+      // Use a single RLS-scoped transaction. DO NOTHING handles either unique
+      // index without overwriting data; the follow-up read verifies that a
+      // collision was an exact retry of the same request. A different request
+      // for an already-marked date gets 409 and the whole batch rolls back.
+      let result: { invalidStudent: boolean; count: number; duplicatesIgnored: number } | undefined;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          result = await withTenantContext(schoolId, async (tx) => {
+            const ownedStudentCount = await tx.student.count({
+              where: { schoolId, id: { in: records.map((record) => record.studentId) } },
+            });
+            if (ownedStudentCount !== records.length) {
+              return { invalidStudent: true, count: 0, duplicatesIgnored: 0 };
+            }
 
-        // One set-based upsert keeps large class roll calls fast while preserving
-        // one stable idempotency key per student and school/day uniqueness.
-        const count = await tx.$executeRaw`
-          INSERT INTO attendance_records
-            (id, school_id, student_id, attendance_date, status, marked_by, idempotency_key, created_at)
-          SELECT
-            gen_random_uuid(), ${schoolId}::uuid, incoming.student_id::uuid, ${attendanceDate}::date,
-            incoming.status, ${markerId}::uuid, ${idempotencyKey} || '-' || incoming.student_id, NOW()
-          FROM jsonb_to_recordset(${JSON.stringify(records.map(({ studentId, status }) => ({ student_id: studentId, status })))}::jsonb)
-            AS incoming(student_id text, status text)
-          ON CONFLICT (school_id, student_id, attendance_date)
-          DO UPDATE SET
-            status = EXCLUDED.status,
-            marked_by = EXCLUDED.marked_by;
-        `;
-        return { invalidStudent: false as const, count };
-      });
+            const incomingJson = JSON.stringify(records.map(({ studentId, status }) => ({ student_id: studentId, status })));
+            const inserted = await tx.$executeRaw`
+              INSERT INTO attendance_records
+                (id, school_id, student_id, attendance_date, status, marked_by, idempotency_key, created_at)
+              SELECT
+                gen_random_uuid(), ${schoolId}::uuid, incoming.student_id::uuid, ${attendanceDate}::date,
+                incoming.status, ${markerId}::uuid, ${idempotencyKey} || '-' || incoming.student_id, NOW()
+              FROM jsonb_to_recordset(${incomingJson}::jsonb)
+                AS incoming(student_id text, status text)
+              ON CONFLICT DO NOTHING;
+            `;
+
+            // This must be a separate statement so READ COMMITTED sees a row
+            // that an overlapping insert committed while ON CONFLICT waited.
+            const persisted = await tx.$queryRaw<Array<{
+              incomingStudentId: string;
+              requestedStatus: string;
+              requestedKey: string;
+              rowId: string;
+              studentId: string;
+              attendanceDate: Date;
+              status: string;
+              markedBy: string;
+              idempotencyKey: string;
+            }>>`
+              WITH incoming AS (
+                SELECT student_id::uuid AS student_id, status,
+                  ${idempotencyKey} || '-' || student_id AS idempotency_key
+                FROM jsonb_to_recordset(${incomingJson}::jsonb)
+                  AS item(student_id text, status text)
+              )
+              SELECT incoming.student_id::text AS "incomingStudentId",
+                incoming.status AS "requestedStatus",
+                incoming.idempotency_key AS "requestedKey",
+                stored.id::text AS "rowId",
+                stored.student_id::text AS "studentId",
+                stored.attendance_date AS "attendanceDate",
+                stored.status,
+                stored.marked_by::text AS "markedBy",
+                stored.idempotency_key AS "idempotencyKey"
+              FROM incoming
+              JOIN attendance_records AS stored
+                ON stored.school_id = ${schoolId}::uuid
+                AND (stored.idempotency_key = incoming.idempotency_key
+                  OR (stored.student_id = incoming.student_id AND stored.attendance_date = ${attendanceDate}::date));
+            `;
+
+            const matchesRequest = records.every((record) => {
+              const rows = persisted.filter((row) => row.incomingStudentId === record.studentId);
+              if (rows.length !== 1) return false;
+              const row = rows[0];
+              const storedDate = new Date(row.attendanceDate).toISOString().slice(0, 10);
+              return row.studentId === record.studentId
+                && storedDate === date
+                && row.idempotencyKey === `${idempotencyKey}-${record.studentId}`
+                && row.requestedKey === `${idempotencyKey}-${record.studentId}`
+                && row.status === record.status
+                && row.requestedStatus === record.status
+                && row.markedBy === markerId;
+            });
+            if (!matchesRequest) throw new AttendanceConflictError();
+
+            return {
+              invalidStudent: false,
+              count: records.length,
+              duplicatesIgnored: records.length - inserted,
+            };
+          });
+          break;
+        } catch (error) {
+          if (error instanceof AttendanceConflictError) {
+            return reply.status(409).send({ error: 'ATTENDANCE_CONFLICT', message: error.message });
+          }
+          if (!isRetryableTransactionError(error)) throw error;
+          if (attempt === 2) {
+            reply.header('Retry-After', '1');
+            return reply.status(503).send({
+              error: 'ATTENDANCE_TEMPORARILY_BUSY',
+              message: 'Attendance could not be saved because of concurrent changes. Please retry shortly.',
+            });
+          }
+          await sleep(25 * (2 ** attempt) + Math.floor(Math.random() * 25));
+        }
+      }
+
+      if (!result) {
+        return reply.status(503).send({
+          error: 'ATTENDANCE_TEMPORARILY_BUSY',
+          message: 'Attendance could not be saved. Please retry shortly.',
+        });
+      }
 
       if (result.invalidStudent) {
         return reply.status(400).send({ error: 'INVALID_STUDENT', message: 'Every student must belong to the active school.' });
@@ -104,6 +200,7 @@ export async function attendanceRoutes(fastify: FastifyInstance) {
       return reply.status(200).send({
         success: true,
         count: result.count,
+        duplicatesIgnored: result.duplicatesIgnored,
         idempotencyKey,
       });
     }

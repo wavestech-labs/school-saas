@@ -80,12 +80,37 @@ test('Deep Testing 3: Concurrency & Race-Condition Verification', async (t) => {
     });
 
     assert.equal(count, 2, 'Must have exactly 2 records, duplicate rows were created!');
+
+    // Reusing the idempotency key with a changed value must not overwrite the
+    // already accepted attendance row.
+    const changedRetry = await app.inject({
+      method: 'POST',
+      url: '/v1/attendance/bulk',
+      headers: { authorization: `Bearer ${teacherToken}`, 'x-school-id': schoolA.id },
+      payload: {
+        ...payload,
+        records: [
+          { studentId: students[0].id, status: 'ABSENT' },
+          { studentId: students[1].id, status: 'PRESENT' },
+        ],
+      },
+    });
+    assert.equal(changedRetry.statusCode, 409);
+    assert.equal(changedRetry.json().error, 'ATTENDANCE_CONFLICT');
+    const unchanged = await prisma.attendanceRecord.findUniqueOrThrow({
+      where: { schoolId_studentId_attendanceDate: {
+        schoolId: schoolA.id,
+        studentId: students[0].id,
+        attendanceDate: new Date(testDate),
+      } },
+    });
+    assert.equal(unchanged.status, 'PRESENT', 'Changed retry must not overwrite the accepted attendance.');
   });
 
   // ---------------------------------------------------------------------------
-  // 2. High-Contention Concurrent Roll-Call Updates (Last-Write-Wins Consistency)
+  // 2. High-Contention Concurrent Roll-Call Updates (First accepted write wins)
   // ---------------------------------------------------------------------------
-  await t.test('2. Concurrent Conflicting Status Updates: Last-write-wins cleanly without deadlock', async () => {
+  await t.test('2. Concurrent conflicting attendance updates are rejected without overwriting', async () => {
     const testDate = '2026-11-26';
     const targetStudentId = students[0].id;
 
@@ -105,9 +130,12 @@ test('Deep Testing 3: Concurrency & Race-Condition Verification', async (t) => {
 
     const responses = await Promise.all(requests);
 
-    // None should crash or fail with deadlock
-    for (const res of responses) {
-      assert.equal(res.statusCode, 200);
+    // Exactly one request creates the row; conflicting submissions receive a
+    // useful 409 rather than silently overwriting the accepted attendance.
+    assert.equal(responses.filter((res) => res.statusCode === 200).length, 1);
+    assert.equal(responses.filter((res) => res.statusCode === 409).length, 9);
+    for (const res of responses.filter((response) => response.statusCode === 409)) {
+      assert.equal(res.json().error, 'ATTENDANCE_CONFLICT');
     }
 
     // Must still have exactly 1 record for this student/date
