@@ -44,6 +44,7 @@ model School {
   plan              String    @default("STANDARD")
   trialEndsAt       DateTime? @map("trial_ends_at") @db.Timestamptz(3)
   subscriptionEndsAt DateTime? @map("subscription_ends_at") @db.Timestamptz(3)
+  subscriptionPeriod String?  @map("subscription_period")
   minAppVersion     String    @default("1.0.0") @map("min_app_version")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
@@ -95,6 +96,21 @@ model SchoolDomain {
   @@map("school_domains")
 }
 
+model PlatformSubscriptionSettings {
+  id                Int      @id @default(1)
+  defaultTrialDays  Int      @default(15) @map("default_trial_days")
+  gracePeriodDays   Int      @default(0) @map("grace_period_days")
+  planCatalog       Json     @default("{}") @map("plan_catalog") @db.JsonB
+  supportEmail      String?  @map("support_email")
+  supportPhone      String?  @map("support_phone")
+  updatedByUserId   String?  @map("updated_by_user_id") @db.Uuid
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  updatedBy User? @relation(fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("platform_subscription_settings")
+}
+
 model User {
   id                  String    @id @default(uuid()) @db.Uuid
   email               String    @unique
@@ -120,6 +136,7 @@ model User {
   guardianships     StudentGuardian[]
   markedAttendances AttendanceRecord[]
   auditLogs         AuditLog[]
+  subscriptionSettingsUpdates PlatformSubscriptionSettings[]
   taughtSections    ClassSection[]
   assignedSubjects  ClassSubject[]
   collectedPayments FeePayment[]

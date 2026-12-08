@@ -9,10 +9,97 @@ import { attachSchoolDomain, checkVercelAlias, detachSchoolDomain, schoolDomainS
 export async function adminRoutes(fastify: FastifyInstance) {
   const subscriptionPlans = new Set(['STANDARD', 'PREMIUM', 'ENTERPRISE']);
   const schoolIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const defaultPlanCatalog = {
+    STANDARD: { monthlyPerStudentPaise: null, yearlyDiscountPercent: 0, setupFeePaise: null },
+    PREMIUM: { monthlyPerStudentPaise: null, yearlyDiscountPercent: 0, setupFeePaise: null },
+    ENTERPRISE: { monthlyPerStudentPaise: null, yearlyDiscountPercent: 0, setupFeePaise: null },
+  };
 
   // Enforce SaaS Admin authentication on all routes in this plugin
   fastify.addHook('preHandler', authenticateToken);
   fastify.addHook('preHandler', requireSaasAdmin);
+
+  fastify.get('/billing/settings', async (_request, reply) => {
+    const settings = await prisma.platformSubscriptionSettings.findUnique({ where: { id: 1 } });
+    return reply.send({ settings: settings ?? {
+      id: 1,
+      defaultTrialDays: 15,
+      gracePeriodDays: 0,
+      planCatalog: defaultPlanCatalog,
+      supportEmail: null,
+      supportPhone: null,
+      updatedAt: null,
+    } });
+  });
+
+  fastify.patch('/billing/settings', async (request, reply) => {
+    const body = (request.body || {}) as Record<string, unknown>;
+    const previous = await prisma.platformSubscriptionSettings.findUnique({ where: { id: 1 } });
+    const defaultTrialDays = body.defaultTrialDays ?? previous?.defaultTrialDays ?? 15;
+    const gracePeriodDays = body.gracePeriodDays ?? previous?.gracePeriodDays ?? 0;
+    if (!Number.isInteger(defaultTrialDays) || Number(defaultTrialDays) < 0 || Number(defaultTrialDays) > 365) {
+      return reply.status(400).send({ error: 'INVALID_TRIAL_DAYS', message: 'Default trial must be a whole number from 0 to 365.' });
+    }
+    if (!Number.isInteger(gracePeriodDays) || Number(gracePeriodDays) < 0 || Number(gracePeriodDays) > 60) {
+      return reply.status(400).send({ error: 'INVALID_GRACE_PERIOD', message: 'Grace period must be a whole number from 0 to 60 days.' });
+    }
+
+    const supportEmail = body.supportEmail === undefined ? previous?.supportEmail ?? null : body.supportEmail;
+    const supportPhone = body.supportPhone === undefined ? previous?.supportPhone ?? null : body.supportPhone;
+    if (supportEmail !== null && (typeof supportEmail !== 'string' || supportEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail))) {
+      return reply.status(400).send({ error: 'INVALID_SUPPORT_EMAIL', message: 'Enter a valid support email or leave it blank.' });
+    }
+    if (supportPhone !== null && (typeof supportPhone !== 'string' || supportPhone.length > 30 || !/^[+()\d .-]+$/.test(supportPhone))) {
+      return reply.status(400).send({ error: 'INVALID_SUPPORT_PHONE', message: 'Enter a valid support phone number or leave it blank.' });
+    }
+
+    let planCatalog = body.planCatalog ?? previous?.planCatalog ?? defaultPlanCatalog;
+    if (body.planCatalog !== undefined) {
+      if (!planCatalog || typeof planCatalog !== 'object' || Array.isArray(planCatalog)) {
+        return reply.status(400).send({ error: 'INVALID_PLAN_CATALOG', message: 'Plan prices must be provided for the three plan names.' });
+      }
+      const catalog = planCatalog as Record<string, unknown>;
+      for (const plan of subscriptionPlans) {
+        const item = catalog[plan];
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          return reply.status(400).send({ error: 'INVALID_PLAN_CATALOG', message: `Missing settings for ${plan}.` });
+        }
+        const values = item as Record<string, unknown>;
+        for (const field of ['monthlyPerStudentPaise', 'yearlyDiscountPercent', 'setupFeePaise']) {
+          const value = values[field];
+          if (value !== null && (!Number.isInteger(value) || Number(value) < 0 || Number(value) > 1_000_000_000)) {
+            return reply.status(400).send({ error: 'INVALID_PLAN_CATALOG', message: `${plan} ${field} must be blank or a whole non-negative amount.` });
+          }
+        }
+        if (Number(values.yearlyDiscountPercent) > 100) {
+          return reply.status(400).send({ error: 'INVALID_PLAN_CATALOG', message: `${plan} yearly discount must be from 0 to 100 percent.` });
+        }
+      }
+      planCatalog = Object.fromEntries([...subscriptionPlans].map((plan) => [plan, catalog[plan]]));
+    }
+
+    const settings = await prisma.platformSubscriptionSettings.upsert({
+      where: { id: 1 },
+      create: {
+        id: 1,
+        defaultTrialDays: Number(defaultTrialDays),
+        gracePeriodDays: Number(gracePeriodDays),
+        planCatalog: planCatalog as object,
+        supportEmail: supportEmail as string | null,
+        supportPhone: supportPhone as string | null,
+        updatedByUserId: request.userPayload!.userId,
+      },
+      update: {
+        defaultTrialDays: Number(defaultTrialDays),
+        gracePeriodDays: Number(gracePeriodDays),
+        planCatalog: planCatalog as object,
+        supportEmail: supportEmail as string | null,
+        supportPhone: supportPhone as string | null,
+        updatedByUserId: request.userPayload!.userId,
+      },
+    });
+    return reply.send({ settings });
+  });
 
   const updateSchoolWithAudit = async (
     schoolId: string,
@@ -137,7 +224,11 @@ export async function adminRoutes(fastify: FastifyInstance) {
     if (body.plan !== undefined && !subscriptionPlans.has(body.plan)) {
       return reply.status(400).send({ error: 'INVALID_PLAN', message: 'Choose STANDARD, PREMIUM, or ENTERPRISE.' });
     }
-    const trialDays = body.trialDays === undefined ? 15 : body.trialDays;
+    const persistedTrialDefault = await prisma.platformSubscriptionSettings.findUnique({
+      where: { id: 1 },
+      select: { defaultTrialDays: true },
+    });
+    const trialDays = body.trialDays === undefined ? persistedTrialDefault?.defaultTrialDays ?? 15 : body.trialDays;
     if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 365) {
       return reply.status(400).send({ error: 'INVALID_TRIAL_DAYS', message: 'Trial days must be a whole number from 0 to 365.' });
     }
@@ -344,12 +435,15 @@ export async function adminRoutes(fastify: FastifyInstance) {
   // PATCH /v1/admin/schools/:id/subscription - mark a school paid through a date
   fastify.patch('/schools/:id/subscription', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const { paidThrough } = (request.body || {}) as { paidThrough?: string };
+    const { paidThrough, billingPeriod } = (request.body || {}) as { paidThrough?: string; billingPeriod?: 'MONTHLY' | 'YEARLY' };
     if (!schoolIdPattern.test(id)) {
       return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
     }
     if (typeof paidThrough !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(paidThrough)) {
       return reply.status(400).send({ error: 'INVALID_PAID_THROUGH', message: 'Choose a valid paid-through date.' });
+    }
+    if (billingPeriod !== undefined && billingPeriod !== 'MONTHLY' && billingPeriod !== 'YEARLY') {
+      return reply.status(400).send({ error: 'INVALID_BILLING_PERIOD', message: 'Choose monthly or yearly billing.' });
     }
     const endDate = new Date(`${paidThrough}T18:29:59.999Z`);
     const now = new Date();
@@ -365,7 +459,11 @@ export async function adminRoutes(fastify: FastifyInstance) {
       await tx.$executeRaw`SELECT set_config('app.current_school_id', ${id}, true)`;
       const previous = await tx.school.findUnique({ where: { id } });
       if (!previous) return null;
-      const updated = await tx.school.update({ where: { id }, data: { subscriptionEndsAt: endDate, trialEndsAt: null } });
+      const updated = await tx.school.update({ where: { id }, data: {
+        subscriptionEndsAt: endDate,
+        subscriptionPeriod: billingPeriod ?? previous.subscriptionPeriod ?? 'MONTHLY',
+        trialEndsAt: null,
+      } });
       await tx.auditLog.create({
         data: {
           schoolId: id,
@@ -377,6 +475,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
             previousTrialEndsAt: previous.trialEndsAt?.toISOString() ?? null,
             previousSubscriptionEndsAt: previous.subscriptionEndsAt?.toISOString() ?? null,
             subscriptionEndsAt: endDate.toISOString(),
+            previousSubscriptionPeriod: previous.subscriptionPeriod,
+            subscriptionPeriod: updated.subscriptionPeriod,
           },
         },
       });
@@ -384,6 +484,75 @@ export async function adminRoutes(fastify: FastifyInstance) {
     });
     if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
     return reply.send({ school });
+  });
+
+  fastify.patch('/schools/:id/trial', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { trialEndsAt } = (request.body || {}) as { trialEndsAt?: string };
+    if (!schoolIdPattern.test(id)) {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
+    }
+    if (typeof trialEndsAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(trialEndsAt)) {
+      return reply.status(400).send({ error: 'INVALID_TRIAL_END', message: 'Choose a valid trial end date.' });
+    }
+    const endDate = new Date(`${trialEndsAt}T18:29:59.999Z`);
+    const now = new Date();
+    if (!Number.isFinite(endDate.getTime()) || endDate.toISOString().slice(0, 10) !== trialEndsAt || endDate <= now || endDate.getTime() > now.getTime() + 366 * 24 * 60 * 60 * 1000) {
+      return reply.status(400).send({ error: 'INVALID_TRIAL_END', message: 'Trial end date must be in the future and within one year.' });
+    }
+    const school = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_school_id', ${id}, true)`;
+      const previous = await tx.school.findUnique({ where: { id } });
+      if (!previous) return null;
+      if (previous.subscriptionEndsAt && previous.subscriptionEndsAt > now) {
+        return 'ACTIVE_PAID_SUBSCRIPTION' as const;
+      }
+      const updated = await tx.school.update({ where: { id }, data: { trialEndsAt: endDate, subscriptionEndsAt: null, subscriptionPeriod: null } });
+      await tx.auditLog.create({
+        data: {
+          schoolId: id,
+          actorUserId: request.userPayload!.userId,
+          action: 'SCHOOL_TRIAL_EXTENDED',
+          entityType: 'schools',
+          entityId: id,
+          details: {
+            previousTrialEndsAt: previous.trialEndsAt?.toISOString() ?? null,
+            previousSubscriptionEndsAt: previous.subscriptionEndsAt?.toISOString() ?? null,
+            trialEndsAt: endDate.toISOString(),
+          },
+        },
+      });
+      return updated;
+    });
+    if (school === 'ACTIVE_PAID_SUBSCRIPTION') {
+      return reply.status(409).send({ error: 'ACTIVE_PAID_SUBSCRIPTION', message: 'A paid subscription is active. Change its paid-through date instead of extending a trial.' });
+    }
+    if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
+    return reply.send({ school });
+  });
+
+  fastify.get('/schools/:id/subscription/history', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!schoolIdPattern.test(id)) {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
+    }
+    const history = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_school_id', ${id}, true)`;
+      const school = await tx.school.findUnique({ where: { id }, select: { id: true } });
+      if (!school) return null;
+      return tx.auditLog.findMany({
+        where: { schoolId: id, action: { in: [
+          'SCHOOL_SUBSCRIPTION_PAID_THROUGH_UPDATED',
+          'SCHOOL_TRIAL_EXTENDED',
+          'SCHOOL_PLAN_UPDATED',
+        ] } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: { id: true, action: true, details: true, createdAt: true, actor: { select: { email: true } } },
+      });
+    });
+    if (!history) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
+    return reply.send({ history });
   });
 
   // PATCH /v1/admin/schools/:id/version

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Calculator, Copy, Mail, MessageCircle } from 'lucide-react';
 import {
   buildEmailQuoteUrl,
@@ -15,23 +15,36 @@ import {
 const fieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white';
 const labelClass = 'mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300';
 
-export function PricingCalculator() {
+export function PricingCalculator({
+  defaultPricePerStudent = 0,
+  defaultSetupFee = 0,
+  defaultTrialDays = 15,
+}: { defaultPricePerStudent?: number; defaultSetupFee?: number; defaultTrialDays?: number }) {
   const [quote, setQuote] = useState<PricingQuoteInput>({
     schoolName: '',
     contactName: '',
     planName: 'School ERP',
     studentCount: 1000,
-    pricePerStudentPerMonth: 5,
+    pricePerStudentPerMonth: defaultPricePerStudent,
     billingPeriod: 'YEARLY',
     setupFee: 0,
     discountPercent: 0,
     taxPercent: 0,
-    trialDays: 15,
+    trialDays: defaultTrialDays,
     notes: '',
   });
   const [whatsApp, setWhatsApp] = useState('');
   const [email, setEmail] = useState('');
   const [feedback, setFeedback] = useState('');
+
+  useEffect(() => {
+    setQuote((current) => ({
+      ...current,
+      pricePerStudentPerMonth: defaultPricePerStudent,
+      setupFee: defaultSetupFee,
+      trialDays: defaultTrialDays,
+    }));
+  }, [defaultPricePerStudent, defaultSetupFee, defaultTrialDays]);
 
   const totals = useMemo(() => calculatePricingQuote(quote), [quote]);
   const message = useMemo(() => buildPricingQuoteMessage(quote, totals), [quote, totals]);

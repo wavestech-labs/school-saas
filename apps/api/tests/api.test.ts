@@ -164,12 +164,55 @@ test('Phase 2 — Core API & SaaS Control Plane Security Acceptance Tests', asyn
 
   await t.test('5. Trial expiry blocks school access and Main Admin paid-through date restores it', async () => {
     const previous = await prisma.school.findUniqueOrThrow({ where: { id: schoolA.id } });
+    const previousSettings = await prisma.platformSubscriptionSettings.findUnique({ where: { id: 1 } });
     await prisma.school.update({
       where: { id: schoolA.id },
       data: { trialEndsAt: new Date(Date.now() - 60_000), subscriptionEndsAt: null },
     });
 
     try {
+      const forbiddenSettings = await app.inject({
+        method: 'GET',
+        url: '/v1/admin/billing/settings',
+        headers: { authorization: `Bearer ${teacherSchoolAToken}`, 'x-school-id': schoolA.id },
+      });
+      assert.equal(forbiddenSettings.statusCode, 403);
+
+      const invalidSettings = await app.inject({
+        method: 'PATCH',
+        url: '/v1/admin/billing/settings',
+        headers: { authorization: `Bearer ${saasAdminToken}` },
+        payload: { defaultTrialDays: 366 },
+      });
+      assert.equal(invalidSettings.statusCode, 400);
+
+      const graceRes = await app.inject({
+        method: 'PATCH',
+        url: '/v1/admin/billing/settings',
+        headers: { authorization: `Bearer ${saasAdminToken}` },
+        payload: {
+          defaultTrialDays: 15,
+          gracePeriodDays: 2,
+          planCatalog: {
+            STANDARD: { monthlyPerStudentPaise: null, yearlyDiscountPercent: 0, setupFeePaise: null },
+            PREMIUM: { monthlyPerStudentPaise: 2500, yearlyDiscountPercent: 10, setupFeePaise: 0 },
+            ENTERPRISE: { monthlyPerStudentPaise: null, yearlyDiscountPercent: 0, setupFeePaise: null },
+          },
+          supportEmail: 'support@example.com',
+          supportPhone: '+91 98765 43210',
+        },
+      });
+      assert.equal(graceRes.statusCode, 200);
+      assert.equal(graceRes.json().settings.gracePeriodDays, 2);
+
+      const withinGrace = await app.inject({
+        method: 'GET',
+        url: '/v1/session/verify',
+        headers: { authorization: `Bearer ${teacherSchoolAToken}`, 'x-school-id': schoolA.id },
+      });
+      assert.equal(withinGrace.statusCode, 200);
+
+      await prisma.school.update({ where: { id: schoolA.id }, data: { trialEndsAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) } });
       const expired = await app.inject({
         method: 'GET',
         url: '/v1/session/verify',
@@ -178,16 +221,27 @@ test('Phase 2 — Core API & SaaS Control Plane Security Acceptance Tests', asyn
       assert.equal(expired.statusCode, 403);
       assert.equal(expired.json().error, 'TRIAL_EXPIRED');
 
+      const extendedTrial = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const trialUpdate = await app.inject({
+        method: 'PATCH',
+        url: `/v1/admin/schools/${schoolA.id}/trial`,
+        headers: { authorization: `Bearer ${saasAdminToken}` },
+        payload: { trialEndsAt: extendedTrial },
+      });
+      assert.equal(trialUpdate.statusCode, 200);
+      assert.ok(trialUpdate.json().school.trialEndsAt);
+
       const paidThrough = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const update = await app.inject({
         method: 'PATCH',
         url: `/v1/admin/schools/${schoolA.id}/subscription`,
         headers: { authorization: `Bearer ${saasAdminToken}` },
-        payload: { paidThrough },
+        payload: { paidThrough, billingPeriod: 'YEARLY' },
       });
       assert.equal(update.statusCode, 200);
       assert.equal(update.json().school.trialEndsAt, null);
       assert.ok(update.json().school.subscriptionEndsAt);
+      assert.equal(update.json().school.subscriptionPeriod, 'YEARLY');
 
       const restored = await app.inject({
         method: 'GET',
@@ -195,11 +249,25 @@ test('Phase 2 — Core API & SaaS Control Plane Security Acceptance Tests', asyn
         headers: { authorization: `Bearer ${teacherSchoolAToken}`, 'x-school-id': schoolA.id },
       });
       assert.equal(restored.statusCode, 200);
+
+      const historyRes = await app.inject({
+        method: 'GET',
+        url: `/v1/admin/schools/${schoolA.id}/subscription/history`,
+        headers: { authorization: `Bearer ${saasAdminToken}` },
+      });
+      assert.equal(historyRes.statusCode, 200);
+      assert.ok(historyRes.json().history.some((item: { action: string }) => item.action === 'SCHOOL_TRIAL_EXTENDED'));
+      assert.ok(historyRes.json().history.some((item: { action: string }) => item.action === 'SCHOOL_SUBSCRIPTION_PAID_THROUGH_UPDATED'));
     } finally {
       await prisma.school.update({
         where: { id: schoolA.id },
         data: { trialEndsAt: previous.trialEndsAt, subscriptionEndsAt: previous.subscriptionEndsAt },
       });
+      if (previousSettings) {
+        await prisma.platformSubscriptionSettings.update({ where: { id: 1 }, data: previousSettings });
+      } else {
+        await prisma.platformSubscriptionSettings.deleteMany({ where: { id: 1 } });
+      }
     }
   });
 

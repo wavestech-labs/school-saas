@@ -15,6 +15,7 @@ interface School {
   status: 'ACTIVE' | 'SUSPENDED';
   trialEndsAt: string | null;
   subscriptionEndsAt: string | null;
+  subscriptionPeriod: 'MONTHLY' | 'YEARLY' | null;
   minAppVersion: string;
   _count?: {
     students: number;
@@ -22,11 +23,43 @@ interface School {
   };
 }
 
+type PlanPriceSettings = {
+  monthlyPerStudentPaise: number | null;
+  yearlyDiscountPercent: number;
+  setupFeePaise: number | null;
+};
+
+type SubscriptionSettings = {
+  defaultTrialDays: number;
+  gracePeriodDays: number;
+  planCatalog: Record<'STANDARD' | 'PREMIUM' | 'ENTERPRISE', PlanPriceSettings>;
+  supportEmail: string | null;
+  supportPhone: string | null;
+};
+
+const emptyPlanSettings = (): SubscriptionSettings => ({
+  defaultTrialDays: 15,
+  gracePeriodDays: 0,
+  planCatalog: {
+    STANDARD: { monthlyPerStudentPaise: null, yearlyDiscountPercent: 0, setupFeePaise: null },
+    PREMIUM: { monthlyPerStudentPaise: null, yearlyDiscountPercent: 0, setupFeePaise: null },
+    ENTERPRISE: { monthlyPerStudentPaise: null, yearlyDiscountPercent: 0, setupFeePaise: null },
+  },
+  supportEmail: null,
+  supportPhone: null,
+});
+
+const formatPaise = (value: number | null) => value === null ? '' : (value / 100).toFixed(2).replace(/\.00$/, '');
+const parseRupeesToPaise = (raw: string) => raw.trim() === '' ? null : Math.round(Number(raw) * 100);
+
 export default function SaasAdminDashboard() {
   const router = useRouter();
   const [schools, setSchools] = useState<School[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [billingSettings, setBillingSettings] = useState<SubscriptionSettings>(emptyPlanSettings);
+  const [billingMessage, setBillingMessage] = useState('');
+  const [savingBillingSettings, setSavingBillingSettings] = useState(false);
 
   // New school form state
   const [newCode, setNewCode] = useState('');
@@ -37,6 +70,10 @@ export default function SaasAdminDashboard() {
   const [newPlan, setNewPlan] = useState('STANDARD');
   const [newTrialDays, setNewTrialDays] = useState(15);
   const [paidThroughDates, setPaidThroughDates] = useState<Record<string, string>>({});
+  const [billingPeriods, setBillingPeriods] = useState<Record<string, 'MONTHLY' | 'YEARLY'>>({});
+  const [trialEndDates, setTrialEndDates] = useState<Record<string, string>>({});
+  const [subscriptionHistory, setSubscriptionHistory] = useState<Record<string, Array<{ action: string; createdAt: string; actor: { email: string }; details: Record<string, unknown> | null }>>>({});
+  const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerPassword, setOwnerPassword] = useState('');
   const [creating, setCreating] = useState(false);
@@ -52,8 +89,13 @@ export default function SaasAdminDashboard() {
     try {
       setLoading(true);
       setError(null);
-      const data = await fetchWithAuth<{ schools: School[] }>('/v1/admin/schools');
+      const [data, billing] = await Promise.all([
+        fetchWithAuth<{ schools: School[] }>('/v1/admin/schools'),
+        fetchWithAuth<{ settings: SubscriptionSettings }>('/v1/admin/billing/settings'),
+      ]);
       setSchools(data.schools);
+      setBillingSettings({ ...emptyPlanSettings(), ...billing.settings });
+      setNewTrialDays(billing.settings.defaultTrialDays);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to load schools';
       setError(msg);
@@ -62,6 +104,34 @@ export default function SaasAdminDashboard() {
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveBillingSettings = async () => {
+    setSavingBillingSettings(true);
+    setBillingMessage('');
+    try {
+      const payload = {
+        ...billingSettings,
+        planCatalog: Object.fromEntries(Object.entries(billingSettings.planCatalog).map(([plan, details]) => [plan, {
+          ...details,
+          monthlyPerStudentPaise: details.monthlyPerStudentPaise,
+          setupFeePaise: details.setupFeePaise,
+        }])),
+        supportEmail: billingSettings.supportEmail || null,
+        supportPhone: billingSettings.supportPhone || null,
+      };
+      const response = await fetchWithAuth<{ settings: SubscriptionSettings }>('/v1/admin/billing/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      setBillingSettings(response.settings);
+      setNewTrialDays(response.settings.defaultTrialDays);
+      setBillingMessage('Saved. Prices are drafts and do not collect payments.');
+    } catch (err: unknown) {
+      setBillingMessage(err instanceof Error ? err.message : 'Could not save subscription settings.');
+    } finally {
+      setSavingBillingSettings(false);
     }
   };
 
@@ -112,12 +182,44 @@ export default function SaasAdminDashboard() {
     try {
       const result = await fetchWithAuth<{ school: School }>(`/v1/admin/schools/${school.id}/subscription`, {
         method: 'PATCH',
-        body: JSON.stringify({ paidThrough }),
+        body: JSON.stringify({ paidThrough, billingPeriod: billingPeriods[school.id] || 'MONTHLY' }),
       });
       setSchools((previous) => previous.map((item) => item.id === school.id ? result.school : item));
       setPaidThroughDates((previous) => ({ ...previous, [school.id]: '' }));
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Subscription update failed');
+    }
+  };
+
+  const handleExtendTrial = async (school: School) => {
+    const trialEndsAt = trialEndDates[school.id];
+    if (!trialEndsAt) {
+      alert('Choose the new trial end date.');
+      return;
+    }
+    try {
+      const result = await fetchWithAuth<{ school: School }>(`/v1/admin/schools/${school.id}/trial`, {
+        method: 'PATCH',
+        body: JSON.stringify({ trialEndsAt }),
+      });
+      setSchools((previous) => previous.map((item) => item.id === school.id ? result.school : item));
+      setTrialEndDates((previous) => ({ ...previous, [school.id]: '' }));
+      setSubscriptionHistory((previous) => { const copy = { ...previous }; delete copy[school.id]; return copy; });
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Trial extension failed.');
+    }
+  };
+
+  const handleToggleSubscriptionHistory = async (school: School) => {
+    const open = !historyOpen[school.id];
+    setHistoryOpen((previous) => ({ ...previous, [school.id]: open }));
+    if (!open || subscriptionHistory[school.id]) return;
+    try {
+      const result = await fetchWithAuth<{ history: Array<{ action: string; createdAt: string; actor: { email: string }; details: Record<string, unknown> | null }> }>(`/v1/admin/schools/${school.id}/subscription/history`);
+      setSubscriptionHistory((previous) => ({ ...previous, [school.id]: result.history }));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Could not load subscription history.');
+      setHistoryOpen((previous) => ({ ...previous, [school.id]: false }));
     }
   };
 
@@ -259,7 +361,52 @@ export default function SaasAdminDashboard() {
           </div>
         </div>
 
-        <PricingCalculator />
+        <PricingCalculator
+          defaultPricePerStudent={(billingSettings.planCatalog.STANDARD.monthlyPerStudentPaise ?? 0) / 100}
+          defaultSetupFee={(billingSettings.planCatalog.STANDARD.setupFeePaise ?? 0) / 100}
+          defaultTrialDays={billingSettings.defaultTrialDays}
+        />
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900" aria-labelledby="subscription-settings-title">
+          <div className="mb-4">
+            <h2 id="subscription-settings-title" className="text-lg font-bold">Subscription defaults</h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Save your draft prices, trial/grace days, and support contact. This does not start billing.</p>
+          </div>
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="text-xs font-semibold">Default trial (days)
+              <input aria-label="Default trial days" type="number" min="0" max="365" step="1" value={billingSettings.defaultTrialDays} onChange={(event) => setBillingSettings((current) => ({ ...current, defaultTrialDays: Number(event.target.value) }))} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
+            </label>
+            <label className="text-xs font-semibold">Grace after expiry (days)
+              <input aria-label="Grace period days" type="number" min="0" max="60" step="1" value={billingSettings.gracePeriodDays} onChange={(event) => setBillingSettings((current) => ({ ...current, gracePeriodDays: Number(event.target.value) }))} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
+            </label>
+            <label className="text-xs font-semibold">Support email
+              <input aria-label="Support email" type="email" value={billingSettings.supportEmail ?? ''} onChange={(event) => setBillingSettings((current) => ({ ...current, supportEmail: event.target.value || null }))} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
+            </label>
+            <label className="text-xs font-semibold">Support phone
+              <input aria-label="Support phone" type="tel" value={billingSettings.supportPhone ?? ''} onChange={(event) => setBillingSettings((current) => ({ ...current, supportPhone: event.target.value || null }))} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
+            </label>
+          </div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {(['STANDARD', 'PREMIUM', 'ENTERPRISE'] as const).map((plan) => (
+              <div key={plan} className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+                <h3 className="mb-3 text-sm font-bold">{plan}</h3>
+                <label className="mb-3 block text-xs font-semibold">₹ per student / month
+                  <input aria-label={`${plan} monthly price per student`} type="number" min="0" step="0.01" value={formatPaise(billingSettings.planCatalog[plan]?.monthlyPerStudentPaise ?? null)} onChange={(event) => setBillingSettings((current) => ({ ...current, planCatalog: { ...current.planCatalog, [plan]: { ...current.planCatalog[plan], monthlyPerStudentPaise: parseRupeesToPaise(event.target.value) } } }))} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
+                </label>
+                <label className="mb-3 block text-xs font-semibold">Yearly discount (%)
+                  <input aria-label={`${plan} yearly discount percent`} type="number" min="0" max="100" step="1" value={billingSettings.planCatalog[plan]?.yearlyDiscountPercent ?? 0} onChange={(event) => setBillingSettings((current) => ({ ...current, planCatalog: { ...current.planCatalog, [plan]: { ...current.planCatalog[plan], yearlyDiscountPercent: Number(event.target.value) } } }))} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
+                </label>
+                <label className="block text-xs font-semibold">One-time setup fee (₹)
+                  <input aria-label={`${plan} setup fee`} type="number" min="0" step="0.01" value={formatPaise(billingSettings.planCatalog[plan]?.setupFeePaise ?? null)} onChange={(event) => setBillingSettings((current) => ({ ...current, planCatalog: { ...current.planCatalog, [plan]: { ...current.planCatalog[plan], setupFeePaise: parseRupeesToPaise(event.target.value) } } }))} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
+                </label>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button type="button" disabled={savingBillingSettings} onClick={() => void handleSaveBillingSettings()} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{savingBillingSettings ? 'Saving…' : 'Save subscription settings'}</button>
+            {billingMessage && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">{billingMessage}</p>}
+          </div>
+        </section>
 
         {/* Provisioning Success Notification Card */}
         {provisioningSuccess && (
@@ -524,7 +671,21 @@ export default function SaasAdminDashboard() {
                                 ? `Trial ends ${new Date(school.trialEndsAt).toLocaleDateString()}`
                                 : 'No expiry set'}
                           </div>
+                          <button type="button" onClick={() => void handleToggleSubscriptionHistory(school)} className="mb-2 text-xs font-semibold text-blue-700 underline dark:text-blue-300">
+                            {historyOpen[school.id] ? 'Hide history' : 'View history'}
+                          </button>
+                          {historyOpen[school.id] && (
+                            <ul className="mb-2 max-h-32 space-y-1 overflow-y-auto text-[11px] text-slate-500 dark:text-slate-400">
+                              {(subscriptionHistory[school.id] ?? []).length === 0 ? <li>No subscription changes recorded.</li> : subscriptionHistory[school.id].map((item, index) => (
+                                <li key={`${item.action}-${item.createdAt}-${index}`}>{item.action.replaceAll('_', ' ').toLowerCase()} · {new Date(item.createdAt).toLocaleDateString()} · {item.actor.email}</li>
+                              ))}
+                            </ul>
+                          )}
                           <div className="flex items-center gap-2">
+                            <select aria-label={`Billing period for ${school.name}`} value={billingPeriods[school.id] || school.subscriptionPeriod || 'MONTHLY'} onChange={(event) => setBillingPeriods((previous) => ({ ...previous, [school.id]: event.target.value as 'MONTHLY' | 'YEARLY' }))} className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
+                              <option value="MONTHLY">Monthly</option>
+                              <option value="YEARLY">Yearly</option>
+                            </select>
                             <input
                               aria-label={`Paid through date for ${school.name}`}
                               type="date"
@@ -540,6 +701,12 @@ export default function SaasAdminDashboard() {
                               Set paid date
                             </button>
                           </div>
+                          {!(school.subscriptionEndsAt && new Date(school.subscriptionEndsAt) > new Date()) && (
+                            <div className="mt-2 flex items-center gap-2">
+                              <input aria-label={`Trial end date for ${school.name}`} type="date" value={trialEndDates[school.id] || ''} onChange={(event) => setTrialEndDates((previous) => ({ ...previous, [school.id]: event.target.value }))} className="min-w-0 rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200" />
+                              <button type="button" onClick={() => void handleExtendTrial(school)} className="shrink-0 rounded border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">Extend trial</button>
+                            </div>
+                          )}
                         </td>
                         <td className="py-4 px-6 text-right">
                           <div className="flex justify-end items-center gap-2">

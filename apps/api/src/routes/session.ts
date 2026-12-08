@@ -36,10 +36,19 @@ export async function sessionRoutes(fastify: FastifyInstance) {
 
       const accessEndsAt = school.subscriptionEndsAt ?? school.trialEndsAt;
       if (accessEndsAt && accessEndsAt <= new Date()) {
-        return reply.status(403).send({
-          error: school.subscriptionEndsAt ? 'SUBSCRIPTION_EXPIRED' : 'TRIAL_EXPIRED',
-          message: 'School access has expired. Contact WavesEdu Main Admin to renew access.',
+        const subscriptionSettings = await prisma.platformSubscriptionSettings.findUnique({
+          where: { id: 1 },
+          select: { gracePeriodDays: true, supportEmail: true, supportPhone: true },
         });
+        const graceEndsAt = new Date(accessEndsAt.getTime() + (subscriptionSettings?.gracePeriodDays ?? 0) * 24 * 60 * 60 * 1000);
+        if (graceEndsAt <= new Date()) {
+          return reply.status(403).send({
+            error: school.subscriptionEndsAt ? 'SUBSCRIPTION_EXPIRED' : 'TRIAL_EXPIRED',
+            message: 'School access has expired. Contact WavesEdu Main Admin to renew access.',
+            supportEmail: subscriptionSettings?.supportEmail ?? null,
+            supportPhone: subscriptionSettings?.supportPhone ?? null,
+          });
+        }
       }
 
       let userRole: SchoolRole | undefined = userPayload.isSaasAdmin ? SchoolRole.SAAS_ADMIN : undefined;
