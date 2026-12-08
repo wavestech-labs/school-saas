@@ -7,12 +7,12 @@
 
 - Project: Waves Supabase `school-saas-production`, ref `glnpzsbtjuyswwnpksmn`, region `ap-south-1`, PostgreSQL 17.12, Free plan.
 - Earlier read-only checks showed zero rows in `schools` and `users`; the current dashboard was not used to recheck row counts. Do not assume this still reflects the live table contents.
-- The Supabase production overview currently shows `school_trial_subscription` as its last migration. It does not show the school-domain migration. Local CI applied `20261208100000_school_domains` only to a disposable database.
+- The Supabase production overview currently shows `school_trial_subscription` as its last migration. It does not show the school-domain, fee-idempotency, or platform-subscription migrations. Local verification applied these only to disposable databases.
 - Production dashboard shows Healthy status and no backups. No production DB credentials were added to Vercel in this task.
 
 ## Tests and changes
 
-- Local full verification applied all seven migrations—including school domains and fee-payment idempotency—to a disposable database and passed migration/RLS checks (30 tables, 25 tenant tables with forced RLS). No production migration was applied.
+- Local full verification applied the current migrations, including school domains, fee-payment idempotency, and platform subscription settings, to a disposable database. It restored 33 tables and passed RLS/security checks. No production migration was applied.
 - No production migration or dummy data was created. No production DB settings were changed.
 
 ## Required before production writes

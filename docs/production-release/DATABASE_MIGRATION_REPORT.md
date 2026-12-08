@@ -11,9 +11,9 @@
 
 ## Migration reviewed
 
-`packages/db/prisma/migrations/20261208100000_school_domains/migration.sql` creates the school-domain table, a school foreign key, a case-insensitive unique index, normalized hostname and status constraints, forced row-level security, and a policy for `saas_app`. API roles are revoked only when those Supabase roles exist, so the same migration can run on the local test database.
+The pending migrations add school domains, fee-payment idempotency, and platform subscription settings. They create needed constraints and forced RLS on server-only tables. The subscription migration adds monthly/yearly period, singleton platform pricing/trial/grace/contact settings, and revokes direct Supabase Data API grants.
 
-The full local verification applied all Prisma migrations to a disposable database and confirmed the domain migration passed. Production has not been changed.
+The full local verification applied all Prisma migrations to a disposable database, restored 33 tables, and passed migration/RLS checks. Production has not been changed.
 
 ## Why production was not changed
 
@@ -23,7 +23,7 @@ The Waves Supabase organization is on the Free plan. Supabase recommends that Fr
 
 1. Configure an approved off-site backup destination, encryption key storage, retention, and a failure alert.
 2. Export the production database and restore it into a separate disposable project/database; verify tables and row counts.
-3. Apply the reviewed SQL through the Waves Supabase migration workflow.
-4. Verify the Supabase migration history, `school_domains` constraints, row-level security, and unchanged school/user counts.
+3. Review and apply the pending SQL through the Waves Supabase migration workflow only after recovery is verified.
+4. Verify migration history, all new constraints and row-level security, and unchanged school/user counts.
 
 Supabase backup plan details: [Database backups](https://supabase.com/docs/guides/platform/backups).

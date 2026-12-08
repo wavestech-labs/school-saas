@@ -11,7 +11,7 @@
 
 ## Test performed
 
-The latest full local verification created an encrypted backup from a disposable database, restored it into a separate disposable database (32 tables verified), and rejected modified ciphertext, a forged checksum, and a wrong key. This confirms local code behavior only; it is not evidence that production data can be recovered.
+The latest full local verification created an encrypted backup from a disposable database, restored it into a separate disposable database (33 tables verified), and rejected modified ciphertext, a forged checksum, and a wrong key. This confirms local code behavior only; it is not evidence that production data can be recovered.
 
 ## Required before production database changes
 

@@ -6,7 +6,7 @@
 ## Latest check (2026-12-08)
 
 - `VERCEL_TOKEN` appears as a Production secret on `school-saas`; the dashboard says a new deployment is needed for it to take effect.
-- The previously exposed, never-expiring token `Key09` was revoked. A replacement token was created for the Waves `school-saas` project with a 30-day expiration and saved as the project's Production `VERCEL_TOKEN` secret. Its value is never included in these notes. It has not yet been exercised by a new deployment.
+- A project-only 30-day token is visible for Waves `school-saas`. The account also lists an older never-expiring token; its row did not load consistently, so its relationship to the token pasted in chat and its revocation status are unconfirmed. Token values were not read or copied.
 - GitHub repository secret `SCHOOL_SAAS_WEB_URL` is present by name. GitHub hides the value; its URL is unverified.
 - No deployment was triggered.
 
@@ -28,7 +28,7 @@ Values were kept masked. No secrets were revealed or copied. The frontend projec
 - Backup passphrase and a separate backup destination
 - `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, and `VERCEL_PROJECT_ID` for the domain-provisioning code
 
-The production configuration verifier reported 24 issues, including missing database, email, backup, URL, and JWT settings. The API project has no production environment variables. The replacement Vercel token is the only value changed; no database, JWT, email, or backup settings were added.
+The production configuration verifier reported 24 issues, including missing database, email, backup, URL, and JWT settings. The API project has no production environment variables. No database, JWT, email, or backup settings were added. The replacement Vercel token has not been exercised by a deployment.
 
 ## Live checks
 
@@ -37,4 +37,4 @@ The production configuration verifier reported 24 issues, including missing data
 - `https://school-saas-api-five.vercel.app/api/health/live`: HTTP 500, function invocation failed
 - `https://school-saas-api-five.vercel.app/api/health/ready`: HTTP 500, function invocation failed
 
-No production release or rollback was performed. The Vercel dashboard could not provide usable runtime log detail during this check.
+No production release or rollback was performed. The Vercel dashboard could not provide usable runtime log detail during this check. Runs `48080741078`, `48083836329`, and `48088875790` passed on the development branch; run `48088875790` tested commit `098b32e`.

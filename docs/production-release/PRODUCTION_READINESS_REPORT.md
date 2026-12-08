@@ -5,11 +5,10 @@
 
 ## Completed in this task
 
-- Fixed attendance inserts so identical retries are safe, changed submissions get HTTP 409, and database serialization/deadlock conflicts retry a bounded number of times.
-- Pushed commit `2f11990` to `codex/production-readiness`. GitHub CI run `48080741078` is still running; no production merge or deployment was made.
-- Full local `pnpm verify` passed against disposable databases: 63/63 API tests, build, RLS/security and browser role checks, encrypted backup/restore/tamper checks, and 200 attendance batches with 1,400 real rows, 0 errors, p95 341 ms.
-- The cashier-payment fix uses row locking and a unique idempotency key. The migration and tests pass locally; the change is not yet in the pushed commit or remote CI.
-- Replaced the exposed Vercel token with a project-only 30-day token in the Waves `school-saas` Production secret and revoked the exposed token. Vercel requires a new deployment before that secret is active.
+- Fixed attendance writes to be idempotent and cashier payments to lock invoices and reject duplicate/overpay races. Commits `2f11990` and `517c851` are pushed; their GitHub CI runs `48080741078` and `48083836329` both passed all three jobs.
+- Added configurable Main Admin plan prices, monthly/yearly renewal, default trial and grace days, support contacts, manual trial extension, and subscription history. Commit `098b32e` is pushed; CI run `48088875790` passed all three jobs.
+- Latest local `pnpm verify` passed on a disposable database: 63/63 API tests, full build, RLS/security/browser checks, encrypted backup restore and tamper checks, and 200 attendance batches with 1,400 persisted rows and 0 errors (178 ms p95).
+- A project-only 30-day Waves Vercel token is present in the project settings. The token page currently shows an older never-expiring token, but its rows failed to load consistently; I could not verify whether it is the exposed token or confirm its revocation. Do not assume it was revoked.
 - Built an unsigned internal Windows installer and recorded its SHA-256 in `WINDOWS_INSTALLER_REPORT.md`. It has not been installed or run.
 - Confirmed the Supabase production dashboard is Healthy, on Free with Nano compute, and shows no backups. The dashboard lists `school_trial_subscription` as the last migration; the school-domain migration remains unconfirmed in production.
 - Updated existing production-release reports with test and configuration results. `research_notes/` was preserved and excluded from the commit.
@@ -21,24 +20,26 @@
 3. **Runtime:** The production config checker reports 24 missing or invalid settings; the public health endpoints previously returned HTTP 500. No production database credentials were entered.
 4. **Database:** The production migration state needs confirmation and the school-domain migration is not shown as applied. Do not migrate until backup and restore are verified.
 5. **Email:** No verified sender/provider or live recovery-email test.
-6. **CI:** New GitHub CI run `48080741078` was in progress at last check. Its result is still required.
-7. **Windows:** Installer is unsigned and internal only. Installation and sign-in against an isolated healthy service are untested.
-8. **Fee concurrency:** The local row-lock/idempotency fix and race tests pass, but this code has not yet been pushed or checked by remote CI. Do not process real payments until remote CI passes and migration is reviewed for production data.
-9. **Subscriptions:** Trial and manual paid-through handling exist, and a quote calculator exists. Persistent pricing settings, grace periods, renewal/payment history, notifications, and support settings are incomplete.
+6. **CI:** CI passed for attendance, cashier concurrency, and subscription changes (`2f11990`, `517c851`, `098b32e`).
+7. **Windows:** Installer is unsigned and internal only. It has not been installed or tested against an isolated healthy service.
+8. **Credentials:** Revocation of the exposed Vercel token is not confirmed; an older never-expiring token remains in the Waves token list.
+9. **Subscriptions:** Controls are implemented and locally tested. Prices, legal terms, grace/renewal policy, and support details remain unset; automatic payments and billing reminders are absent. Production migration is not applied.
 10. **Live client workflow:** No live school sign-in, onboarding, domain/SSL, or production tenant-isolation check has passed.
 
 ## Cost and hosting recommendation
 
 - Current actual recurring infrastructure cost: **$0/month** (Vercel Hobby + Supabase Free); this is not eligible/reliable for a paid school SaaS.
 - Least-change production path: Vercel Pro at $20/month plus Supabase Pro at $25/month, approximately **$45/month before taxes and usage overages**. No upgrade was purchased.
-- Cloudflare Workers Paid plus Supabase Pro has a lower advertised base of about **$30/month**, but requires a real compatibility proof of concept for this Next.js/Fastify/Prisma app and does not preserve the preferred `*.vercel.app` school-domain model. Do not migrate until that POC passes.
+- Cloudflare Workers Paid plus Supabase Pro has a lower advertised base of about **$30/month**, but no compatibility proof of concept was built. The Next.js/Fastify/Prisma app and preferred `*.vercel.app` school-domain model remain unverified there.
 
 ## Decisions still needed
 
 - Approve a commercial hosting budget/plan and an approved off-site backup destination.
 - Provide/verify the sender domain and permitted email service.
 - Set actual subscription prices, grace and renewal terms, support contact, and any legal terms before activation.
-- Confirm per-action approval to install and run the unsigned installer for internal testing; do not distribute it to a school.
+- Identify and revoke the exposed old Vercel token after confirming its row; retain the project-only 30-day token.
+- Confirm the approved commercial hosting and off-site backup plan, and provide the email sender and commercial terms before activating billing.
+- The unsigned installer remains internal only; do not distribute it to a school.
 
 ## Detailed evidence
 

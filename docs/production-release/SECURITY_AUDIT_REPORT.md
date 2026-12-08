@@ -12,11 +12,11 @@
 ## Not verified or failed
 
 - No production sign-in or live cross-school check was possible; health checks were HTTP 500.
-- GitHub CI run #35 had an attendance race that returned HTTP 500. The endpoint now avoids overwrites, verifies exact idempotent retries, returns 409 on conflicting writes, and retries transient transaction conflicts. Full local verification and the remote CI database/API job passed; the Windows job was still running at last check.
-- Adjacent review found a fee-collection race. The local fix adds invoice row locking, a tenant-scoped unique idempotency key, safe duplicate replay, and conflict responses when a key is reused for different payment details. New concurrent cashier tests passed in the full local suite; the migration and fix are not yet in the pushed commit or remote CI.
+- Attendance race fix and fee-collection row-lock/idempotency fix are pushed. GitHub CI runs `48080741078` and `48083836329` passed all jobs, including Windows build, RLS, API, and browser checks.
+- Subscription settings commit `098b32e` adds SaaS-admin-only routes and a server-only, forced-RLS settings table. Its local tests and remote CI run `48088875790` passed.
 - School registration is transaction-based with unique domain/code constraints; conflicting duplicate registration can still surface as an error. Marks use a unique student/assessment upsert. Bulk student import upserts by admission number and may update a matching student. Inventory concurrency was not applicable; no inventory route was found in the API routes reviewed.
 - Production database, auth, SMTP, and backup settings are incomplete. No production restore test exists.
-- The previously exposed, never-expiring `Key09` token was revoked. A replacement project-only token expiring in 30 days was created and saved as the Production `VERCEL_TOKEN` secret. The secret value remains write-only; it was not printed.
+- A project-only 30-day replacement token is present for the Waves `school-saas` project. The account also shows an older never-expiring token; the row failed to load, so whether it is the exposed token and whether revocation succeeded are unconfirmed. No token value was read.
 - The internal Windows installer exists but is unsigned and has not been installed or launched. No independent release scan was performed.
 
 ## Result
