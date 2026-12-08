@@ -7,6 +7,7 @@
 
 - Current branch: `codex/production-readiness`.
 - Commit `4111a81` (`feat: add shared school domain provisioning`) was pushed to the Waves GitHub remote on this preview branch using the Waves account.
+- Vercel built preview commit `3daffee` on `codex/production-readiness` and marked it Ready at `school-saas-5zeadeuh4-waves-tech-dev-ops.vercel.app`. Its `/api/health/live` request returned HTML instead of the expected JSON health result, so preview runtime health remains unconfirmed.
 - Waves production web/API deployments shown as Ready were built from `main` commit `fa80aa0...`.
 - Production health URLs returned HTTP 500. No database migration was applied and no test school was created in production.
 - No merge to `main`, production release, or rollback was performed.

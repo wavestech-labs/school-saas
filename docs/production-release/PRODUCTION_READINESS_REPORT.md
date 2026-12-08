@@ -9,6 +9,7 @@
 - Added shared-project school-domain registration, suggestions, server-side Vercel integration, tenant-domain login mapping, reserved-name checks, canonical database constraints, and local tests.
 - Fixed a migration portability issue found by local verification.
 - Full disposable-database build, migration, security, backup/restore, load, and browser verification passed.
+- Vercel created a Ready preview deployment for commit `3daffee`; the preview health endpoint did not return the expected JSON, so this confirms the build only.
 - Created the eight requested reports in this folder.
 
 ## Blockers before a school can use it
