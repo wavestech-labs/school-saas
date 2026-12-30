@@ -2,7 +2,7 @@ import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
-import { prisma, runWithTenantRequestScope } from '@school-saas/db';
+import { isRuntimeDatabaseConfigured, prisma, runWithTenantRequestScope } from '@school-saas/db';
 import dotenv from 'dotenv';
 import { authRoutes } from './routes/auth.js';
 import { sessionRoutes } from './routes/session.js';
@@ -22,7 +22,13 @@ dotenv.config();
 };
 
 export async function buildApp(app = Fastify({
-  logger: process.env.NODE_ENV === 'test' ? false : { redact: ['req.headers.authorization', 'req.headers.cookie'] },
+  logger: process.env.NODE_ENV === 'test' || process.env.WAVESEDU_RUNTIME === 'cloudflare-workers'
+    ? false
+    : { redact: ['req.headers.authorization', 'req.headers.cookie'] },
+  // Fastify's router compiles route matchers while the Worker starts. Cloudflare
+  // permits that compilation only during startup and disallows timer setup there.
+  // The configured production plugins are static and awaited by buildApp below.
+  pluginTimeout: process.env.WAVESEDU_RUNTIME === 'cloudflare-workers' ? 0 : 10_000,
 })): Promise<FastifyInstance> {
   const isProduction = process.env.NODE_ENV === 'production';
   const jwtSecret = process.env.JWT_SECRET || (isProduction ? '' : 'local_test_jwt_secret_change_before_production_32chars');
@@ -45,19 +51,19 @@ export async function buildApp(app = Fastify({
   });
 
   // CORS
-  await app.register(cors, {
+  app.register(cors, {
     origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
     credentials: true,
   });
 
   // Rate Limiting (100 req / min default)
-  await app.register(rateLimit, {
+  app.register(rateLimit, {
     max: 1000,
     timeWindow: '1 minute',
   });
 
   // JWT
-  await app.register(jwt, {
+  app.register(jwt, {
     secret: jwtSecret,
   });
 
@@ -67,7 +73,16 @@ export async function buildApp(app = Fastify({
       ? Number((error as { statusCode?: unknown }).statusCode)
       : 500;
     const statusCode = candidateStatus >= 400 && candidateStatus < 600 ? candidateStatus : 500;
-    request.log.error({ err: normalizedError, route: request.routeOptions.url, method: request.method }, 'Request failed');
+    if (process.env.WAVESEDU_RUNTIME === 'cloudflare-workers') {
+      console.error('WavesEdu API request failed', {
+        errorName: normalizedError.name,
+        route: request.routeOptions.url,
+        method: request.method,
+        statusCode,
+      });
+    } else {
+      request.log.error({ err: normalizedError, route: request.routeOptions.url, method: request.method }, 'Request failed');
+    }
     return reply.status(statusCode).send({
       error: statusCode >= 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_FAILED',
       message: statusCode >= 500 ? 'An unexpected server error occurred.' : normalizedError.message,
@@ -81,9 +96,7 @@ export async function buildApp(app = Fastify({
   app.get('/health/live', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
   app.get('/health/ready', async (request, reply) => {
     const checks = { database: 'ok' };
-    const databaseUrlConfigured = Boolean(
-      process.env.APP_DATABASE_URL || (process.env.NODE_ENV !== 'production' && process.env.DATABASE_URL),
-    );
+    const databaseUrlConfigured = isRuntimeDatabaseConfigured();
     try {
       if (!databaseUrlConfigured) throw new Error('Restricted app database URL is not configured.');
       await prisma.$queryRaw`SELECT 1`;
@@ -101,18 +114,28 @@ export async function buildApp(app = Fastify({
     if (checks.database !== 'ok') {
       return reply.status(503).send({ status: 'not_ready', checks });
     }
-    return reply.send({ status: 'ready', checks, timestamp: new Date().toISOString() });
+    return reply.send({
+      status: 'ready',
+      product: 'WavesEdu',
+      serverId: process.env.WAVESEDU_SERVER_ID || 'local-development',
+      checks,
+      timestamp: new Date().toISOString(),
+    });
   });
 
   // Register Routes
-  await app.register(authRoutes, { prefix: '/v1/auth' });
-  await app.register(sessionRoutes, { prefix: '/v1/session' });
-  await app.register(adminRoutes, { prefix: '/v1/admin' });
-  await app.register(attendanceRoutes, { prefix: '/v1/attendance' });
-  await app.register(parentRoutes, { prefix: '/v1/parent' });
-  await app.register(academicRoutes, { prefix: '/v1/academics' });
-  await app.register(schoolRoutes, { prefix: '/v1/school' });
-  await app.register(profileRoutes, { prefix: '/v1/profile' });
+  app.register(authRoutes, { prefix: '/v1/auth' });
+  app.register(sessionRoutes, { prefix: '/v1/session' });
+  app.register(adminRoutes, { prefix: '/v1/admin' });
+  app.register(attendanceRoutes, { prefix: '/v1/attendance' });
+  app.register(parentRoutes, { prefix: '/v1/parent' });
+  app.register(academicRoutes, { prefix: '/v1/academics' });
+  app.register(schoolRoutes, { prefix: '/v1/school' });
+  app.register(profileRoutes, { prefix: '/v1/profile' });
+
+  // Await the full registration graph once. Registering and awaiting every
+  // plugin separately boots partial graphs, which stalls inside Workers.
+  await app.ready();
 
   return app;
 }

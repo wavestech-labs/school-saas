@@ -3,8 +3,8 @@ import { prisma } from '@school-saas/db';
 import { SchoolRole } from '@school-saas/contracts';
 import { authenticateToken, requireSaasAdmin } from '../plugins/auth.js';
 import crypto from 'node:crypto';
-import bcrypt from 'bcryptjs';
-import { attachSchoolDomain, checkVercelAlias, detachSchoolDomain, schoolDomainSuggestions, validateSchoolDomainSlug } from '../lib/vercel-domains.js';
+import { hashPassword } from '../lib/password.js';
+import { schoolDomainSuggestions, schoolRouteForSlug, validateSchoolDomainSlug } from '../lib/school-routing.js';
 
 export async function adminRoutes(fastify: FastifyInstance) {
   const subscriptionPlans = new Set(['STANDARD', 'PREMIUM', 'ENTERPRISE']);
@@ -163,24 +163,11 @@ export async function adminRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ error: 'INVALID_SCHOOL_ADDRESS', message: 'Use 2–63 letters, numbers, or hyphens. Do not start or end with a hyphen.' });
     }
     if (validationError === 'RESERVED') return reply.status(400).send({ error: 'RESERVED_SCHOOL_ADDRESS', message: 'This school address is reserved. Choose another name.' });
-    const hostname = `${normalized}.vercel.app`;
+    const hostname = normalized;
     const local = await prisma.schoolDomain.findUnique({ where: { hostname }, select: { id: true } });
-    if (local) return reply.send({ available: false, hostname, message: 'This address is already assigned to a school.' });
+    if (local) return reply.send({ available: false, hostname, route: schoolRouteForSlug(normalized), message: 'This school route is already assigned.', suggestions: schoolDomainSuggestions(normalized) });
 
-    const result = await checkVercelAlias(hostname);
-    if (!result.ok) return reply.status(result.status).send({ error: result.error, message: result.message });
-    if (result.available) return reply.send({ available: true, hostname, url: `https://${hostname}`, suggestions: [] });
-
-    const suggestions: string[] = [];
-    for (const candidate of schoolDomainSuggestions(normalized)) {
-      const usedLocally = await prisma.schoolDomain.findUnique({ where: { hostname: candidate }, select: { id: true } });
-      if (usedLocally) continue;
-      const checked = await checkVercelAlias(candidate);
-      if (!checked.ok) break;
-      if (checked.available) suggestions.push(candidate);
-      if (suggestions.length === 3) break;
-    }
-    return reply.send({ available: false, hostname, message: 'This address is already in use.', suggestions });
+    return reply.send({ available: true, hostname, route: schoolRouteForSlug(normalized), suggestions: [] });
   });
 
   // POST /v1/admin/schools - Coordinated Atomic School & Owner Account Provisioning
@@ -213,7 +200,16 @@ export async function adminRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ error: 'INVALID_SCHOOL_ADDRESS', message: 'Enter a valid school address name (letters, numbers, and hyphens only).' });
     }
     if (domainValidationError === 'RESERVED') return reply.status(400).send({ error: 'RESERVED_SCHOOL_ADDRESS', message: 'This school address is reserved. Choose another name.' });
-    const hostname = `${domainSlug}.vercel.app`;
+    const hostname = domainSlug;
+    const webAppUrl = process.env.WEB_APP_URL?.trim().replace(/\/$/, '');
+    if (process.env.NODE_ENV === 'production') {
+      let isSecureWebAppUrl = false;
+      try { isSecureWebAppUrl = new URL(webAppUrl || '').protocol === 'https:'; } catch { /* fail closed */ }
+      if (!isSecureWebAppUrl) {
+        request.log.error('WEB_APP_URL must be a valid HTTPS origin for school registration links.');
+        return reply.status(503).send({ error: 'SERVICE_CONFIGURATION_ERROR', message: 'School routing is temporarily unavailable.' });
+      }
+    }
     if (body.ownerEmail !== undefined && typeof body.ownerEmail !== 'string') {
       return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'Owner email must be a string.' });
     }
@@ -268,15 +264,10 @@ export async function adminRoutes(fastify: FastifyInstance) {
     const existingOwner = await prisma.user.findUnique({ where: { email: ownerEmail }, select: { id: true } });
 
     // 2. Coordinated Provisioning Transaction
-    const passwordHash = await bcrypt.hash(ownerPassword, 10);
+    const passwordHash = await hashPassword(ownerPassword);
     const currentYear = new Date().getFullYear();
     const academicYearName = body.academicYear?.trim() || `${currentYear}-${currentYear + 1}`;
     const trialEndsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
-
-    // Attach only after local validation is complete. If database setup fails,
-    // remove the alias so the project does not keep an orphan school address.
-    const domainAttach = await attachSchoolDomain(hostname);
-    if (!domainAttach.ok) return reply.status(domainAttach.status).send({ error: domainAttach.error, message: domainAttach.message });
 
     let provisioningResult;
     try {
@@ -376,7 +367,6 @@ export async function adminRoutes(fastify: FastifyInstance) {
       };
       });
     } catch (error) {
-      await detachSchoolDomain(hostname);
       throw error;
     }
 
@@ -384,7 +374,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
       success: true,
       message: `School "${schoolName}" and Owner Account "${ownerEmail}" successfully provisioned.`,
       ...provisioningResult,
-      domain: { hostname, url: `https://${hostname}` },
+      domain: { hostname, route: schoolRouteForSlug(domainSlug), url: `${webAppUrl || 'http://localhost:3000'}${schoolRouteForSlug(domainSlug)}` },
     });
   });
 

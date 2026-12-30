@@ -3,10 +3,12 @@
  * This script must be explicitly armed and requires a non-default password.
  */
 
-import { PrismaClient } from '@prisma/client';
+import { createRuntimeDatabaseClient } from '@school-saas/db';
 import bcrypt from 'bcryptjs';
 
-const prisma = new PrismaClient();
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error('Set DATABASE_URL before running the explicitly armed reset.');
+const prisma = createRuntimeDatabaseClient(databaseUrl);
 const RESET_CONFIRMATION = 'I_UNDERSTAND_THIS_DELETES_ALL_SCHOOL_DATA';
 
 function validatePassword(password: string): boolean {

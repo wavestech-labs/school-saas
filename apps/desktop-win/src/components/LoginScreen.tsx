@@ -50,11 +50,9 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     <div className="flex h-screen w-screen items-center justify-center p-6 bg-slate-950 select-none">
       <div className="w-full max-w-md rounded-2xl bg-slate-900/90 border border-slate-800 p-8 shadow-2xl backdrop-blur-xl">
         <div className="text-center mb-6">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white font-bold text-xl mb-3 shadow-lg shadow-blue-500/30">
-            🪟
-          </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Windows Desktop Client</h1>
-          <p className="text-xs text-slate-400 mt-1">Tauri 2 • DPAPI Encrypted Auth • Zero Disk PII</p>
+          <img src="/wavesedu-logo.png" alt="WavesEdu" className="mx-auto mb-3 h-14 w-14 rounded-xl object-cover shadow-lg shadow-blue-500/20" />
+          <h1 className="text-2xl font-bold text-white tracking-tight">WavesEdu</h1>
+          <p className="text-xs text-slate-400 mt-1">School Management by Waves Technology</p>
         </div>
 
         {error && (

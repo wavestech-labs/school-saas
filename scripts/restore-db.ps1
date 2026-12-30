@@ -2,6 +2,7 @@ param (
   [string]$EncryptedFile,
   [string]$Passphrase = $env:BACKUP_PASSPHRASE,
   [string]$Database = "school_saas_restore_drill",
+  [string]$ContainerName = "school_saas_postgres",
   [switch]$ReplaceTarget,
   [switch]$DropAfterTest
 )
@@ -13,6 +14,7 @@ if (-not $Passphrase -or $Passphrase.Length -lt 20) {
   throw "Set BACKUP_PASSPHRASE to the backup key with at least 20 characters. No default key is used."
 }
 if ($Database -notmatch '^[a-z][a-z0-9_]{0,62}$') { throw "Target database name is invalid." }
+if ($ContainerName -notmatch '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$') { throw "Container name is invalid." }
 if ($Database -ne "school_saas_restore_drill" -and -not $ReplaceTarget) {
   throw "Restoring over a non-drill database requires the explicit -ReplaceTarget switch."
 }
@@ -112,23 +114,23 @@ try {
   } finally { $PlainOutput.Dispose(); $CipherInput.Dispose(); $Decryptor.Dispose() }
 
   Write-Host "Restoring to isolated database '$Database'..." -ForegroundColor Yellow
-  docker exec school_saas_postgres psql -U postgres -d postgres -c "DROP DATABASE IF EXISTS $Database;"
+  docker exec $ContainerName psql -U postgres -d postgres -c "DROP DATABASE IF EXISTS $Database;"
   if ($LASTEXITCODE -ne 0) { throw "Could not prepare restore database." }
-  docker exec school_saas_postgres psql -U postgres -d postgres -c "CREATE DATABASE $Database;"
+  docker exec $ContainerName psql -U postgres -d postgres -c "CREATE DATABASE $Database;"
   if ($LASTEXITCODE -ne 0) { throw "Could not create restore database." }
   $ContainerRestore = "/tmp/school-saas-restore-$([guid]::NewGuid().ToString('N')).dump"
-  docker cp $DecryptedFile "school_saas_postgres:$ContainerRestore"
+  docker cp $DecryptedFile "${ContainerName}:$ContainerRestore"
   if ($LASTEXITCODE -ne 0) { throw "Could not copy decrypted dump to PostgreSQL container." }
-  docker exec school_saas_postgres pg_restore -U postgres -d $Database $ContainerRestore --clean --if-exists --no-owner --no-privileges
+  docker exec $ContainerName pg_restore -U postgres -d $Database $ContainerRestore --clean --if-exists --no-owner --no-privileges
   if ($LASTEXITCODE -ne 0) { throw "pg_restore failed." }
-  docker exec school_saas_postgres rm -f $ContainerRestore | Out-Null
+  docker exec $ContainerName rm -f $ContainerRestore | Out-Null
 
-  $TableCount = docker exec school_saas_postgres psql -U postgres -d $Database -t -A -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
+  $TableCount = docker exec $ContainerName psql -U postgres -d $Database -t -A -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
   if ($LASTEXITCODE -ne 0 -or [int]$TableCount -lt 1) { throw "Restored database did not pass the schema audit." }
   Write-Host "Restore verified: $TableCount public tables are present." -ForegroundColor Green
 
   if ($DropAfterTest) {
-    docker exec school_saas_postgres psql -U postgres -d postgres -c "DROP DATABASE $Database;"
+    docker exec $ContainerName psql -U postgres -d postgres -c "DROP DATABASE $Database;"
     if ($LASTEXITCODE -ne 0) { throw "Could not drop the temporary restore database." }
   }
 } finally {

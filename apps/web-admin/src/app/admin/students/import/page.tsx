@@ -380,7 +380,7 @@ export default function StudentCsvImportPage() {
           </div>
 
           {/* System-Assigned Unique Identifiers Banner */}
-          <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-700/60 p-3 text-xs text-blue-200 font-mono flex items-center justify-between">
+          <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-300 dark:border-blue-700/60 p-3 text-xs text-blue-900 dark:text-blue-200 font-mono flex items-center justify-between">
             <div>
               <span className="font-bold text-slate-900 dark:text-white uppercase">[ SYSTEM-ASSIGNED UNIQUE IDENTIFIERS ]:</span>
               <span className="text-blue-300 ml-2">
@@ -394,7 +394,7 @@ export default function StudentCsvImportPage() {
               className={`p-3 text-xs border ${
                 resultMsg.type === 'success'
                   ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-600 text-emerald-900 dark:text-emerald-200'
-                  : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-200'
+                  : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-800 dark:text-red-200'
               }`}
             >
               [{resultMsg.type.toUpperCase()}]: {resultMsg.text}

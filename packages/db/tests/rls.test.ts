@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import dotenv from 'dotenv';
 import { withTenantContext } from '../src/tenant.js';
@@ -18,12 +19,16 @@ const migratorUrl =
   process.env.DATABASE_URL ||
   'postgresql://postgres:postgrespassword@localhost:5432/school_saas?schema=public';
 
-const appPrisma = new PrismaClient({
-  datasources: { db: { url: appDatabaseUrl } },
-});
+const appPool = new Pool({ connectionString: appDatabaseUrl, max: 2 });
+const appPrisma = new PrismaClient({ adapter: new PrismaPg(appPool) });
 
 test('PostgreSQL RLS Multi-Tenant Isolation Tests', async (t) => {
   const migratorPool = new Pool({ connectionString: migratorUrl });
+  t.after(async () => {
+    await appPrisma.$disconnect();
+    await appPool.end();
+    await migratorPool.end();
+  });
 
   // Ensure 2 isolated test schools + 1 student each exist for RLS verification
   const ensureSchoolWithStudent = async (code: string, name: string, admNo: string) => {
@@ -123,10 +128,5 @@ test('PostgreSQL RLS Multi-Tenant Isolation Tests', async (t) => {
       },
       appPrisma
     );
-  });
-
-  t.after(async () => {
-    await appPrisma.$disconnect();
-    await migratorPool.end();
   });
 });

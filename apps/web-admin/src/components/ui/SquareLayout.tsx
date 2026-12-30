@@ -125,7 +125,10 @@ export function SquareLayout({
   useEffect(() => {
     if (!session?.schoolId) return;
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 15000);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void fetchNotifications();
+    }, 60_000);
     return () => {
       clearInterval(interval);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);

@@ -100,7 +100,7 @@ export function LockOverlay({ connectionState = 'SERVER_UNAVAILABLE', onRetry }:
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <span aria-hidden="true" style={{ color: '#f87171', fontSize: '1.25rem' }}>●</span>
-            <span style={{ fontWeight: 700, fontSize: '0.875rem' }}>NIVEXA SCHOOL ERP</span>
+            <span style={{ fontWeight: 700, fontSize: '0.875rem' }}>WAVESEDU</span>
           </div>
         </div>
 

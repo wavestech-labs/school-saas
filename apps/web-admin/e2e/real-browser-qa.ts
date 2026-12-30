@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs';
 
 const WINDOWS_CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const CHROME_PATH = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || (existsSync(WINDOWS_CHROME) ? WINDOWS_CHROME : undefined);
-const BASE_URL = 'http://localhost:3000';
+const BASE_URL = process.env.WEB_BASE_URL || 'http://localhost:3000';
 const API_BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:4000';
 
 async function dismissLoginNotifications(page: Page) {
@@ -55,8 +55,9 @@ async function runRealBrowserQa() {
     console.log('\n[TEST 1] Testing clean login screen and failure diagnostics...');
     await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
 
-    // Verify title and security header
-    await page.waitForSelector('text=SCHOOL MANAGEMENT ERP // AUTH GATEWAY', { timeout: 10000 });
+    // Match the WavesEdu-branded login form shipped in the current client.
+    await page.getByText('User Identity / Official Email').waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Sign in' }).waitFor();
     console.log('  ✓ Clean login gateway loaded with zero demo buttons.');
 
     // Attempt invalid credentials
@@ -65,7 +66,7 @@ async function runRealBrowserQa() {
     console.log('  Submitting form with invalid credentials...');
     await page.click('button[type="submit"]');
 
-    await page.waitForSelector('text=AUTHENTICATION FAILED', { timeout: 8000 });
+    await page.getByRole('alert').filter({ hasText: /invalid email or password/i }).waitFor({ timeout: 8000 });
     console.log('  ✓ Invalid credentials rejected with security error banner.');
 
     // -------------------------------------------------------------
@@ -86,7 +87,7 @@ async function runRealBrowserQa() {
     console.log('  ✓ School directory rendered in Super Admin view.');
 
     // Logout
-    await page.click('text=Sign Out (Kill All Sessions)');
+    await page.click('text=Sign Out (Kill Sessions)');
     await page.waitForURL('**/login', { timeout: 8000 });
     console.log('  ✓ Super Admin logged out cleanly.');
 
@@ -141,7 +142,7 @@ async function runRealBrowserQa() {
     console.log('  ✓ Search filter returned target student record.');
 
     // Navigate to CSV Import
-    await page.click('text=Bulk CSV Import');
+    await page.click('text=CSV Bulk Import');
     await page.waitForURL('**/admin/students/import', { timeout: 8000 });
     console.log('  ✓ Navigated to /admin/students/import.');
 

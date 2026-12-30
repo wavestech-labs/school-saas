@@ -1,4 +1,4 @@
 [[permission]]
-identifier = "allow-check-hosted-erp"
-description = "Allows the local startup screen to check whether the configured school ERP is ready."
-commands.allow = ["check_hosted_erp"]
+identifier = "allow-manage-server-config"
+description = "Allows only the bundled WavesEdu setup screen to load, verify, and save the server address."
+commands.allow = ["load_server_url", "verify_server_url", "save_server_url"]

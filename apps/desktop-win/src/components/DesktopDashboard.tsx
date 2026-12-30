@@ -105,7 +105,7 @@ export function DesktopDashboard({ user, schoolName, onLogout }: DesktopDashboar
     <div className="flex h-screen w-screen flex-col bg-slate-950 text-slate-100 select-none">
       <div className="flex h-14 items-center justify-between border-b border-slate-800 bg-slate-900/90 px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-7 w-7 items-center justify-center rounded bg-blue-600 text-xs font-bold text-white">SS</div>
+          <img src="/wavesedu-logo.png" alt="WavesEdu" className="h-8 w-8 rounded-lg object-cover" />
           <span className="text-sm font-bold text-white">{schoolName}</span>
           <span className="rounded border border-emerald-800 bg-emerald-950 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">Session Verified</span>
         </div>

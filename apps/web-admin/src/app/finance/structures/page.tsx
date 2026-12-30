@@ -7,6 +7,7 @@ import { SquareLayout } from '@/components/ui/SquareLayout';
 import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareCard, SquareButton, SquareBadge, SquareInput, SquareSelect } from '@/components/ui/SquarePrimitives';
 import { SquareTable, Column } from '@/components/ui/SquareTable';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface FeeHeadItem {
   id: string;
@@ -27,6 +28,7 @@ interface SchoolClassItem {
 
 interface FeeStructureItem {
   id: string;
+  academicYearId: string;
   classId: string;
   className: string;
   feeHeadId: string;
@@ -48,6 +50,7 @@ export default function FeeStructuresPage() {
   const [classes, setClasses] = useState<SchoolClassItem[]>([]);
   const [structures, setStructures] = useState<FeeStructureItem[]>([]);
   const [academicYears, setAcademicYears] = useState<Array<{ id: string; name: string; isCurrent: boolean }>>([]);
+  const [selectedAcademicYearId, setSelectedAcademicYearId] = useState('');
   const [newYearName, setNewYearName] = useState('');
   const [creatingYear, setCreatingYear] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -75,6 +78,12 @@ export default function FeeStructuresPage() {
   const [generating, setGenerating] = useState(false);
 
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'structure'; id: string; label: string }
+    | { kind: 'head'; id: string; code: string }
+    | null
+  >(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -91,6 +100,8 @@ export default function FeeStructuresPage() {
       setClasses(availableClasses);
       setStructures(structRes.structures || []);
       setAcademicYears(yearsRes.academicYears || []);
+      const currentYear = yearsRes.academicYears?.find((year) => year.isCurrent) || yearsRes.academicYears?.[0];
+      if (currentYear) setSelectedAcademicYearId((prev) => prev || currentYear.id);
 
       if (availableClasses.length > 0) {
         setSelectedClassId((prev) => prev || availableClasses[0].id);
@@ -101,6 +112,7 @@ export default function FeeStructuresPage() {
       }
     } catch (err: unknown) {
       console.error('Failed to load fee configuration data:', err);
+      setMsg({ type: 'error', text: err instanceof Error ? err.message : 'Fee configuration could not be loaded.' });
     } finally {
       setLoading(false);
     }
@@ -170,7 +182,12 @@ export default function FeeStructuresPage() {
 
   const handleSaveStructure = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedClassId || !selectedFeeHeadId || !amountRupees || parseFloat(amountRupees) <= 0) {
+    const amount = Number(amountRupees);
+    if (!selectedAcademicYearId) {
+      setMsg({ type: 'error', text: 'Create an academic year before mapping fee schedules.' });
+      return;
+    }
+    if (!selectedClassId || !selectedFeeHeadId || !amountRupees || !Number.isFinite(amount) || amount <= 0) {
       setMsg({ type: 'error', text: 'Please fill all required fields with a valid amount.' });
       return;
     }
@@ -183,7 +200,8 @@ export default function FeeStructuresPage() {
         body: JSON.stringify({
           classId: selectedClassId,
           feeHeadId: selectedFeeHeadId,
-          amountRupees: parseFloat(amountRupees),
+          academicYearId: selectedAcademicYearId || undefined,
+          amountRupees: amount,
           frequency,
         }),
       });
@@ -199,20 +217,16 @@ export default function FeeStructuresPage() {
     }
   };
 
-  const handleDeleteStructure = async (id: string, label: string) => {
-    if (!confirm(`Are you sure you want to delete fee schedule for ${label}?`)) return;
-    try {
-      await fetchWithAuth(`/v1/school/fee-structures/${id}`, { method: 'DELETE' });
-      setMsg({ type: 'success', text: `Fee schedule removed successfully.` });
-      loadData();
-    } catch (err: unknown) {
-      setMsg({ type: 'error', text: err instanceof Error ? err.message : 'Failed to delete schedule' });
-    }
+  const handleDeleteStructure = (id: string, label: string) => {
+    setConfirmAction({ kind: 'structure', id, label });
   };
 
   const handleGenerateInvoices = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!genClassId || !genDueDate) return;
+    if (!selectedAcademicYearId || !genClassId || !genDueDate) {
+      setMsg({ type: 'error', text: 'Choose an academic year, class, and due date before generating invoices.' });
+      return;
+    }
 
     setGenerating(true);
     setMsg(null);
@@ -227,6 +241,7 @@ export default function FeeStructuresPage() {
         body: JSON.stringify({
           classId: genClassId,
           dueDate: genDueDate,
+          academicYearId: selectedAcademicYearId || undefined,
         }),
       });
 
@@ -241,16 +256,31 @@ export default function FeeStructuresPage() {
     }
   };
 
-  const handleDeleteHead = async (id: string, headCode: string) => {
-    if (!confirm(`Are you sure you want to delete fee head "${headCode}"?`)) return;
+  const handleDeleteHead = (id: string, headCode: string) => {
+    setConfirmAction({ kind: 'head', id, code: headCode });
+  };
 
+  const executeConfirmedDelete = async () => {
+    if (!confirmAction) return;
+    setConfirmingDelete(true);
+    setMsg(null);
     try {
-      await fetchWithAuth(`/v1/school/fee-heads/${id}`, { method: 'DELETE' });
-      setMsg({ type: 'success', text: `Fee Head "${headCode}" deleted successfully.` });
+      if (confirmAction.kind === 'structure') {
+        await fetchWithAuth(`/v1/school/fee-structures/${confirmAction.id}`, { method: 'DELETE' });
+        setMsg({ type: 'success', text: `Fee schedule for ${confirmAction.label} removed.` });
+      } else {
+        await fetchWithAuth(`/v1/school/fee-heads/${confirmAction.id}`, { method: 'DELETE' });
+        setMsg({ type: 'success', text: `Fee head "${confirmAction.code}" deleted.` });
+      }
+      setConfirmAction(null);
       loadData();
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Delete failed';
-      setMsg({ type: 'error', text: errorMsg });
+      setMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to delete the selected fee record.',
+      });
+    } finally {
+      setConfirmingDelete(false);
     }
   };
 
@@ -342,6 +372,10 @@ export default function FeeStructuresPage() {
     },
   ];
 
+  const visibleStructures = selectedAcademicYearId
+    ? structures.filter((structure) => structure.academicYearId === selectedAcademicYearId)
+    : structures;
+
   return (
     <SquareLayout
       session={session}
@@ -409,10 +443,11 @@ export default function FeeStructuresPage() {
               if (!newYearName.trim()) return;
               setCreatingYear(true);
               try {
-                await fetchWithAuth('/v1/school/academic-years', {
+                const created = await fetchWithAuth<{ academicYear: { id: string } }>('/v1/school/academic-years', {
                   method: 'POST',
                   body: JSON.stringify({ name: newYearName.trim(), isCurrent: true }),
                 });
+                setSelectedAcademicYearId(created.academicYear.id);
                 setNewYearName('');
                 await loadData();
                 setMsg({ type: 'success', text: 'New academic year created and activated.' });
@@ -470,9 +505,10 @@ export default function FeeStructuresPage() {
 
         {msg && (
           <div
+            role={msg.type === 'error' ? 'alert' : 'status'}
             className={`p-3 text-xs border flex justify-between items-center ${msg.type === 'success'
                 ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-600 text-emerald-900 dark:text-emerald-200'
-                : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-200'
+                : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-800 dark:text-red-200'
               }`}
           >
             <span>{msg.text}</span>
@@ -484,7 +520,14 @@ export default function FeeStructuresPage() {
           <div className="space-y-4">
             {/* Form to Map Class Fee Structure */}
             <SquareCard title="Map Class Fee Component Schedule">
-              <form onSubmit={handleSaveStructure} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end pt-2">
+              <form onSubmit={handleSaveStructure} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-3 items-end pt-2">
+                <SquareSelect
+                  label="Academic Year"
+                  value={selectedAcademicYearId}
+                  onChange={(e) => setSelectedAcademicYearId(e.target.value)}
+                  options={academicYears.map((year) => ({ label: `${year.name}${year.isCurrent ? ' (Current)' : ''}`, value: year.id }))}
+                />
+
                 <SquareSelect
                   label="Target Class / Grade"
                   value={selectedClassId}
@@ -534,7 +577,7 @@ export default function FeeStructuresPage() {
             {/* Schedules Table */}
             <SquareTable
               columns={structureColumns}
-              data={structures}
+              data={visibleStructures}
               keyExtractor={(item) => item.id}
               isLoading={loading}
               emptyMessage="No class fee schedules configured yet. Use the form above to map fee components to classes."
@@ -546,10 +589,17 @@ export default function FeeStructuresPage() {
           <div className="space-y-4">
             <SquareCard title="Batch Fee Invoice Generator">
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                Generates individual student ledger invoices for all active students enrolled in the selected class based on configured fee schedules. Automatically computes sibling concessions (20% on Tuition Fee for second child) and enforces database idempotency to prevent duplicate invoices.
+                Generates invoices for active students using the selected class fee schedules. Tuition gets a 15% concession for the second child and 25% for third and later children. Re-running the same due date skips existing invoices.
               </p>
 
-              <form onSubmit={handleGenerateInvoices} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+              <form onSubmit={handleGenerateInvoices} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                <SquareSelect
+                  label="Academic Year"
+                  value={selectedAcademicYearId}
+                  onChange={(e) => setSelectedAcademicYearId(e.target.value)}
+                  options={academicYears.map((year) => ({ label: `${year.name}${year.isCurrent ? ' (Current)' : ''}`, value: year.id }))}
+                />
+
                 <SquareSelect
                   label="Select Class"
                   value={genClassId}
@@ -641,6 +691,23 @@ export default function FeeStructuresPage() {
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmAction !== null}
+        variant="danger"
+        loading={confirmingDelete}
+        title={confirmAction?.kind === 'head' ? 'Delete Fee Head?' : 'Remove Fee Schedule?'}
+        description={
+          confirmAction?.kind === 'head'
+            ? `Are you sure you want to delete fee head "${confirmAction.code}"?`
+            : `Are you sure you want to remove the fee schedule for "${confirmAction?.label}"?`
+        }
+        consequence="This cannot be undone. Existing issued invoices will not be modified, but future invoice generation will no longer include this item."
+        confirmLabel={confirmAction?.kind === 'head' ? 'Delete Fee Head' : 'Remove Schedule'}
+        onCancel={() => {
+          if (!confirmingDelete) setConfirmAction(null);
+        }}
+        onConfirm={executeConfirmedDelete}
+      />
     </SquareLayout>
   );
 }

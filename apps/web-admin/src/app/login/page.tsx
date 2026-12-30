@@ -39,15 +39,29 @@ export default function LoginPage() {
         body: JSON.stringify({
           email: email.trim(),
           password,
-          ...(typeof window !== 'undefined' && window.location.hostname !== (process.env.NEXT_PUBLIC_PLATFORM_HOST || 'wavesedu.vercel.app') && window.location.hostname.includes('.')
-            ? { schoolDomain: window.location.hostname.toLowerCase() }
+          ...(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('schoolSlug')
+            ? { schoolDomain: new URLSearchParams(window.location.search).get('schoolSlug') }
             : {}),
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({})) as {
+        message?: string;
+        error?: string;
+        accessToken: string;
+        refreshToken: string;
+        user: {
+          mustChangePassword?: boolean;
+          isSaasAdmin?: boolean;
+          activeSchoolId?: string | null;
+          memberships?: Array<{ schoolId: string; role: string }>;
+        };
+      };
       if (!res.ok) {
-        throw new Error(data.message || data.error || 'Authentication rejected by security gate.');
+        if (res.status >= 502 && res.status <= 504) {
+          throw new Error('The WavesEdu service is temporarily unavailable. Please wait a few seconds and try again.');
+        }
+        throw new Error(data.message || 'Invalid email or password. Please check your credentials and try again.');
       }
 
       setAuthToken(data.accessToken, data.refreshToken);
@@ -93,20 +107,21 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center p-4 bg-slate-50 dark:bg-slate-950 font-mono text-slate-900 dark:text-slate-100 transition-colors">
       <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-6">
-        {/* Terminal Header */}
+        {/* WavesEdu identity */}
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 mb-6">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 bg-blue-600 dark:bg-blue-500"></span>
+          <div className="flex items-center gap-3">
+            <img src="/wavesedu-logo.png" alt="WavesEdu" className="h-10 w-10 rounded" />
             <span className="text-xs font-bold uppercase tracking-widest text-slate-900 dark:text-white">
-              SCHOOL MANAGEMENT ERP // AUTH GATEWAY
+              <span className="block">WavesEdu</span>
+              <span className="mt-1 block text-[10px] font-medium normal-case tracking-normal text-slate-500">School Management by Waves Technology</span>
             </span>
           </div>
           <SquareBadge status="SECURE" variant="active" />
         </div>
 
         {error && (
-          <div className="mb-4 bg-red-100 dark:bg-red-950/80 border border-red-300 dark:border-red-600 p-2.5 text-xs text-red-700 dark:text-red-200">
-            [AUTHENTICATION FAILED]: {error}
+          <div role="alert" className="mb-4 rounded-xl bg-red-50 dark:bg-red-950/80 border border-red-300 dark:border-red-700 p-3 text-xs text-red-800 dark:text-red-200">
+            {error}
           </div>
         )}
 
@@ -123,13 +138,20 @@ export default function LoginPage() {
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ email: email.trim() }),
                 });
-                const data = await res.json();
-                setForgotMsg({
-                  type: data.emailSent ? 'success' : 'error',
-                  text: data.message || 'Check your email or contact your School Admin.',
-                });
-              } catch (err) {
-                setForgotMsg({ type: 'error', text: err instanceof Error ? err.message : 'Request failed' });
+                const data = await res.json().catch(() => ({})) as { emailSent?: boolean; message?: string };
+                if (!res.ok) {
+                  setForgotMsg({
+                    type: 'error',
+                    text: data.message || 'Unable to process your password reset request right now. Please try again.',
+                  });
+                } else {
+                  setForgotMsg({
+                    type: data.emailSent ? 'success' : 'error',
+                    text: data.message || 'Check your email or contact your School Admin.',
+                  });
+                }
+              } catch {
+                setForgotMsg({ type: 'error', text: 'Unable to reach the WavesEdu server. Check your internet connection and try again.' });
               } finally {
                 setSendingReset(false);
               }
@@ -221,7 +243,7 @@ export default function LoginPage() {
                 className="w-full"
                 disabled={loading}
               >
-                {loading ? '[ VERIFYING CREDENTIALS... ]' : 'AUTHENTICATE & ENTER'}
+                {loading ? 'Signing in…' : 'Sign in'}
               </SquareButton>
             </div>
           </form>

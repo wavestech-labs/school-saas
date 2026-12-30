@@ -128,12 +128,31 @@ export async function academicRoutes(fastify: FastifyInstance) {
         academicYearId = activeYear.id;
       }
 
+      const academicYear = await prisma.academicYear.findFirst({
+        where: { id: academicYearId, schoolId },
+        select: { id: true },
+      });
+      if (!academicYear) {
+        return reply.status(400).send({
+          error: 'VALIDATION_ERROR',
+          message: 'The selected academic year does not belong to this school.',
+        });
+      }
+
+      const weightagePercent = body.weightagePercent ?? 50;
+      if (!Number.isFinite(weightagePercent) || weightagePercent < 0 || weightagePercent > 100) {
+        return reply.status(400).send({
+          error: 'VALIDATION_ERROR',
+          message: 'Term weightage must be between 0 and 100 percent.',
+        });
+      }
+
       const term = await prisma.examTerm.create({
         data: {
           schoolId,
           academicYearId,
           name: body.name.trim(),
-          weightagePercent: body.weightagePercent ?? 50,
+          weightagePercent,
         },
       });
 
@@ -169,10 +188,29 @@ export async function academicRoutes(fastify: FastifyInstance) {
         passingMarks?: number;
       };
 
-      if (!body.termId || !body.subjectId || !body.name || !body.maxMarks) {
+      if (!body.termId || !body.subjectId || !body.name || !Number.isFinite(body.maxMarks) || body.maxMarks <= 0) {
         return reply.status(400).send({
           error: 'VALIDATION_ERROR',
-          message: 'termId, subjectId, name, and maxMarks are required',
+          message: 'Term, subject, assessment name, and a maximum mark value greater than zero are required.',
+        });
+      }
+
+      const [term, subject] = await Promise.all([
+        prisma.examTerm.findFirst({ where: { id: body.termId, schoolId }, select: { id: true } }),
+        prisma.subject.findFirst({ where: { id: body.subjectId, schoolId }, select: { id: true } }),
+      ]);
+      if (!term || !subject) {
+        return reply.status(400).send({
+          error: 'VALIDATION_ERROR',
+          message: 'The selected term and subject must belong to this school.',
+        });
+      }
+
+      const passingMarks = body.passingMarks ?? Math.round(body.maxMarks * 0.33);
+      if (!Number.isFinite(passingMarks) || passingMarks < 0 || passingMarks > body.maxMarks) {
+        return reply.status(400).send({
+          error: 'VALIDATION_ERROR',
+          message: 'Passing marks must be between zero and the assessment maximum.',
         });
       }
 
@@ -183,7 +221,7 @@ export async function academicRoutes(fastify: FastifyInstance) {
           subjectId: body.subjectId,
           name: body.name.trim(),
           maxMarks: body.maxMarks,
-          passingMarks: body.passingMarks ?? Math.round(body.maxMarks * 0.33),
+          passingMarks,
         },
         include: {
           term: true,
@@ -274,6 +312,33 @@ export async function academicRoutes(fastify: FastifyInstance) {
           statusCode: 404,
           error: 'Not Found',
           message: 'Assessment not found in this school',
+        });
+      }
+
+      const studentIds = entries.map((entry) => entry.studentId);
+      const uniqueStudentIds = new Set(studentIds);
+      if (uniqueStudentIds.size !== studentIds.length) {
+        return reply.status(400).send({
+          error: 'VALIDATION_ERROR',
+          message: 'A student can appear only once in a marks submission.',
+        });
+      }
+
+      if (entries.some((entry) => entry.marksObtained > assessment.maxMarks)) {
+        return reply.status(400).send({
+          error: 'VALIDATION_ERROR',
+          message: `Marks cannot exceed the assessment maximum of ${assessment.maxMarks}.`,
+        });
+      }
+
+      const students = await prisma.student.findMany({
+        where: { schoolId, id: { in: studentIds }, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (students.length !== uniqueStudentIds.size) {
+        return reply.status(400).send({
+          error: 'INVALID_STUDENT',
+          message: 'Every selected student must be active and belong to this school.',
         });
       }
 

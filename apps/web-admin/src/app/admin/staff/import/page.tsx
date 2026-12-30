@@ -383,7 +383,7 @@ export default function BulkStaffImportPage() {
               className={`p-3 text-xs border ${
                 resultMsg.type === 'success'
                   ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-600 text-emerald-900 dark:text-emerald-200'
-                  : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-200'
+                  : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-800 dark:text-red-200'
               }`}
             >
               [{resultMsg.type.toUpperCase()}]: {resultMsg.text}

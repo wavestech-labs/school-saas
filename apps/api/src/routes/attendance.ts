@@ -113,6 +113,19 @@ export async function attendanceRoutes(fastify: FastifyInstance) {
               ON CONFLICT DO NOTHING;
             `;
 
+            // A fully inserted batch has no unique conflicts to reconcile:
+            // ownership was checked above, the INSERT ran under this tenant's
+            // transaction-local RLS context, and PostgreSQL returned the exact
+            // number of inserted rows. Keep the follow-up read for retries or
+            // partial conflicts, where it is required to verify request identity.
+            if (inserted === records.length) {
+              return {
+                invalidStudent: false,
+                count: records.length,
+                duplicatesIgnored: 0,
+              };
+            }
+
             // This must be a separate statement so READ COMMITTED sees a row
             // that an overlapping insert committed while ON CONFLICT waited.
             const persisted = await tx.$queryRaw<Array<{

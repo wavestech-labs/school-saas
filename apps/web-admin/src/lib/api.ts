@@ -121,6 +121,33 @@ async function refreshAccessToken(): Promise<boolean> {
   }
 }
 
+function friendlyHttpError(status: number): string {
+  switch (status) {
+    case 400:
+      return 'Some details appear invalid. Please review your entries and try again.';
+    case 401:
+      return 'Your session has expired. Please sign in again.';
+    case 403:
+      return 'You do not have permission to perform this action.';
+    case 404:
+      return 'The requested record could not be found.';
+    case 409:
+      return 'This action conflicts with an existing record. Please refresh and try again.';
+    case 423:
+      return 'This account is temporarily locked. Please try again later.';
+    case 429:
+      return 'Too many requests in a short time. Please wait a moment and try again.';
+    case 502:
+    case 503:
+    case 504:
+      return 'The WavesEdu service is temporarily unavailable. Please wait a few seconds and try again.';
+    default:
+      return status >= 500
+        ? 'An unexpected server error occurred. Please try again in a moment.'
+        : `Unable to complete the request (HTTP ${status}).`;
+  }
+}
+
 export async function fetchWithAuth<T>(path: string, options: RequestInit = {}, mayRefresh = true): Promise<T> {
   const token = getAuthToken();
   const schoolId = getActiveSchoolId();
@@ -145,10 +172,15 @@ export async function fetchWithAuth<T>(path: string, options: RequestInit = {}, 
     headers['x-school-id'] = schoolId;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error('Unable to reach the WavesEdu server. Check your internet connection and try again.');
+  }
 
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/v1/auth/')) {
@@ -158,8 +190,8 @@ export async function fetchWithAuth<T>(path: string, options: RequestInit = {}, 
         window.location.href = '/login';
       }
     }
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.message || errorData.error || `Request failed with status ${res.status}`);
+    const errorData = await res.json().catch(() => ({})) as { message?: string; error?: string };
+    throw new Error(errorData.message || friendlyHttpError(res.status));
   }
 
   return res.json();

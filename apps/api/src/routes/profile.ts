@@ -1,7 +1,7 @@
 import { FastifyInstance } from 'fastify';
-import bcrypt from 'bcryptjs';
 import { prisma } from '@school-saas/db';
 import { authenticateToken } from '../plugins/auth.js';
+import { hashPassword, verifyPassword } from '../lib/password.js';
 
 function validateImageDataUrl(dataUrl: string | null | undefined): boolean {
   if (!dataUrl) return true;
@@ -171,7 +171,7 @@ export async function profileRoutes(fastify: FastifyInstance) {
       return reply.status(404).send({ error: 'NOT_FOUND' });
     }
 
-    const valid = await bcrypt.compare(body.currentPassword, user.passwordHash);
+    const { valid } = await verifyPassword(body.currentPassword, user.passwordHash);
     if (!valid) {
       return reply.status(400).send({
         error: 'INVALID_PASSWORD',
@@ -179,7 +179,7 @@ export async function profileRoutes(fastify: FastifyInstance) {
       });
     }
 
-    const newHash = await bcrypt.hash(body.newPassword, 12);
+    const newHash = await hashPassword(body.newPassword);
     await prisma.user.update({
       where: { id: userId },
       data: {

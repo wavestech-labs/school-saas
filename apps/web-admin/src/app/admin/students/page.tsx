@@ -35,6 +35,7 @@ export default function StudentsDirectoryPage() {
   const [selectedClass, setSelectedClass] = useState('ALL');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [profileStudentId, setProfileStudentId] = useState<string | null>(null);
 
@@ -106,6 +107,7 @@ export default function StudentsDirectoryPage() {
       return items;
     } catch (err) {
       console.error('Failed to load classes', err);
+      setListError(err instanceof Error ? err.message : 'Class setup could not be loaded.');
       return [];
     }
   };
@@ -269,6 +271,7 @@ export default function StudentsDirectoryPage() {
 
   const loadStudents = async (cls: string, query: string) => {
     setLoading(true);
+    setListError(null);
     try {
       const q = new URLSearchParams();
       if (cls && cls !== 'ALL') q.set('classSection', cls);
@@ -276,6 +279,9 @@ export default function StudentsDirectoryPage() {
 
       const res = await fetchWithAuth<{ students: StudentItem[] }>(`/v1/school/students?${q.toString()}`);
       setStudents(res.students || []);
+    } catch (err: unknown) {
+      setStudents([]);
+      setListError(err instanceof Error ? err.message : 'Student list could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -311,7 +317,7 @@ export default function StudentsDirectoryPage() {
     setTcError(null);
 
     try {
-      const res = await fetchWithAuth<{ id: string; certificateNumber: string }>(
+      const res = await fetchWithAuth<{ id: string; tcNumber: string }>(
         `/v1/academics/students/${tcStudent.id}/transfer-certificate`,
         {
           method: 'POST',
@@ -322,7 +328,7 @@ export default function StudentsDirectoryPage() {
           }),
         }
       );
-      setActionMsg(`Transfer Certificate issued for ${tcStudent.fullName}: ${res.certificateNumber}`);
+      setActionMsg(`Transfer Certificate issued for ${tcStudent.fullName}: ${res.tcNumber}`);
       setTcStudent(null);
       loadStudents(selectedClass, search);
     } catch (err: unknown) {
@@ -450,12 +456,18 @@ export default function StudentsDirectoryPage() {
             </div>
           )}
 
+          {listError && (
+            <div role="alert" className="border border-red-600 bg-red-50 p-3 text-xs text-red-900 dark:bg-red-950/80 dark:text-red-200">
+              Student and class data failed to load: {listError}
+            </div>
+          )}
+
           {/* Single Student Admission Form */}
           {showAdmissionForm && (
             <SquareCard title="Direct Student Admission & Enrollment Form">
               <form onSubmit={handleAdmissionSubmit} className="space-y-4 pt-1">
                 {admissionError && (
-                  <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-2.5 text-xs text-red-200">
+                  <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-2.5 text-xs text-red-800 dark:text-red-200">
                     [ADMISSION ERROR]: {admissionError}
                   </div>
                 )}
@@ -687,7 +699,7 @@ export default function StudentsDirectoryPage() {
                 </div>
 
                 {classModalError && (
-                  <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-2 text-xs text-red-200">
+                  <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-2 text-xs text-red-800 dark:text-red-200">
                     {classModalError}
                   </div>
                 )}
@@ -760,7 +772,7 @@ export default function StudentsDirectoryPage() {
                 </div>
 
                 {sectionModalError && (
-                  <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-2 text-xs text-red-200">
+                  <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-2 text-xs text-red-800 dark:text-red-200">
                     {sectionModalError}
                   </div>
                 )}

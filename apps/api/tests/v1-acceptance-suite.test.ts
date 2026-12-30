@@ -253,9 +253,12 @@ test('V1 Core School ERP — 15-Point Acceptance & Quality Verification Suite', 
   });
 
   await t.test('9. Student Promotion: graduation updates roster and records promotion history', async () => {
-    const student = await prisma.student.findFirstOrThrow({
-      where: { schoolId: schoolA.id, admissionNo: 'A001' },
+    const activeStudents = await prisma.student.findMany({
+      where: { schoolId: schoolA.id, status: 'ACTIVE' },
+      orderBy: { admissionNo: 'asc' },
     });
+    const student = activeStudents.find((candidate) => candidate.classSection !== null);
+    assert.ok(student, 'Graduation scenario requires an active student with a class');
     const currentYear = await prisma.academicYear.findFirstOrThrow({
       where: { schoolId: schoolA.id, isCurrent: true },
     });

@@ -7,6 +7,7 @@ import { SquareLayout } from '@/components/ui/SquareLayout';
 import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareCard, SquareButton, SquareBadge, SquareInput, SquareSelect } from '@/components/ui/SquarePrimitives';
 import { SquareTable, Column } from '@/components/ui/SquareTable';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface SchoolClass {
   id: string;
@@ -54,6 +55,8 @@ export default function FacultyMappingPage() {
   const [loading, setLoading] = useState(true);
   const [assigning, setAssigning] = useState(false);
   const [actionMsg, setActionMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [pendingDeleteMapping, setPendingDeleteMapping] = useState<ClassSubjectMapping | null>(null);
+  const [removingMapping, setRemovingMapping] = useState(false);
 
   // Form state
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -171,14 +174,26 @@ export default function FacultyMappingPage() {
     }
   };
 
-  const handleDeleteMapping = async (id: string) => {
+  const executeDeleteMapping = async () => {
+    if (!pendingDeleteMapping) return;
+    setRemovingMapping(true);
     setActionMsg(null);
     try {
-      await fetchWithAuth(`/v1/school/class-subjects/${id}`, { method: 'DELETE' });
-      setActionMsg({ type: 'success', text: 'Subject-teacher mapping removed.' });
+      await fetchWithAuth(`/v1/school/class-subjects/${pendingDeleteMapping.id}`, { method: 'DELETE' });
+      setActionMsg({
+        type: 'success',
+        text: `Removed ${pendingDeleteMapping.subject.name} mapping from ${pendingDeleteMapping.class.name}.`,
+      });
+      setPendingDeleteMapping(null);
       await loadData();
     } catch (err: unknown) {
-      setActionMsg({ type: 'error', text: err instanceof Error ? err.message : 'Failed to remove mapping' });
+      setActionMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to remove mapping. Please try again.',
+      });
+      setPendingDeleteMapping(null);
+    } finally {
+      setRemovingMapping(false);
     }
   };
 
@@ -288,7 +303,7 @@ export default function FacultyMappingPage() {
     {
       header: 'Action',
       cell: (row) => (
-        <SquareButton variant="danger" size="sm" onClick={() => handleDeleteMapping(row.id)}>
+        <SquareButton variant="danger" size="sm" onClick={() => setPendingDeleteMapping(row)}>
           Remove
         </SquareButton>
       ),
@@ -627,6 +642,23 @@ export default function FacultyMappingPage() {
             </div>
           )}
         </div>
+        <ConfirmDialog
+          open={pendingDeleteMapping !== null}
+          variant="danger"
+          loading={removingMapping}
+          title="Remove Subject Mapping?"
+          description={
+            pendingDeleteMapping
+              ? `Remove "${pendingDeleteMapping.subject.name}" from "${pendingDeleteMapping.class.name}"${pendingDeleteMapping.teacher ? ` (currently assigned to ${pendingDeleteMapping.teacher.name || pendingDeleteMapping.teacher.email})` : ''}?`
+              : ''
+          }
+          consequence="This removes the subject-teacher link for this class. You can re-add it later if needed."
+          confirmLabel="Remove Mapping"
+          onCancel={() => {
+            if (!removingMapping) setPendingDeleteMapping(null);
+          }}
+          onConfirm={executeDeleteMapping}
+        />
       </SquareLayout>
     );
   }

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 3000",
+    "dev": "next dev --hostname 127.0.0.1 --port 3000",
     "build": "next build",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
@@ -15,6 +15,7 @@
   "dependencies": {
     "@school-saas/api": "workspace:*",
     "@school-saas/contracts": "workspace:*",
+    "@school-saas/db": "workspace:*",
     "@school-saas/online-guard": "workspace:*",
     "@tanstack/react-query": "^5.108.3",
     "lucide-react": "^1.78.0",

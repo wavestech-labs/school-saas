@@ -24,13 +24,17 @@ export async function issueTransferCertificate(
   const student = await prisma.student.findFirst({
     where: { id: input.studentId, schoolId },
     include: {
-      feeInvoices: true,
+      feeInvoices: { where: { status: { not: 'CANCELLED' } } },
       transferCertificate: true,
     },
   });
 
   if (!student) {
     throw new Error('Student not found in this school');
+  }
+
+  if (student.status !== 'ACTIVE') {
+    throw new Error(`Cannot issue a transfer certificate for a ${student.status.toLowerCase()} student`);
   }
 
   if (student.transferCertificate) {
@@ -63,10 +67,17 @@ export async function issueTransferCertificate(
       },
     });
 
-    // 2. Mark student status as TRANSFERRED
-    await tx.student.update({
-      where: { id: student.id },
+    // 2. Mark student and current enrollment as transferred together.
+    const updatedStudent = await tx.student.updateMany({
+      where: { id: student.id, schoolId, status: 'ACTIVE' },
       data: { status: 'TRANSFERRED' },
+    });
+    if (updatedStudent.count !== 1) {
+      throw new Error('Student status changed while issuing the transfer certificate');
+    }
+    await tx.studentEnrollment.updateMany({
+      where: { schoolId, studentId: student.id, enrollmentStatus: 'ACTIVE' },
+      data: { enrollmentStatus: 'TRANSFERRED' },
     });
 
     // 3. Create tamper-evident audit log

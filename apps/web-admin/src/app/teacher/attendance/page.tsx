@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchWithAuth, clearClientSession, getActiveRole, setActiveSchoolId } from '@/lib/api';
 import { SquareLayout } from '@/components/ui/SquareLayout';
@@ -28,6 +28,7 @@ export default function TeacherAttendancePage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitMsg, setSubmitMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const lastAttemptRef = useRef<{ signature: string; key: string } | null>(null);
 
   useEffect(() => {
     async function init() {
@@ -153,11 +154,18 @@ export default function TeacherAttendancePage() {
     setSubmitting(true);
     setSubmitMsg(null);
 
-    const idempotencyKey = `att-${selectedClass}-${selectedDate}-${Date.now()}`;
     const records = students.map((s) => ({
       studentId: s.id,
       status: attendanceMap[s.id] || 'PRESENT',
     }));
+    const signature = JSON.stringify({ cls: selectedClass, date: selectedDate, records });
+    if (!lastAttemptRef.current || lastAttemptRef.current.signature !== signature) {
+      lastAttemptRef.current = {
+        signature,
+        key: `att-${selectedClass}-${selectedDate}-${typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Date.now()}`,
+      };
+    }
+    const idempotencyKey = lastAttemptRef.current.key;
 
     try {
       const res = await fetchWithAuth<{ count: number; duplicatesIgnored: number }>('/v1/attendance/bulk', {
@@ -169,10 +177,11 @@ export default function TeacherAttendancePage() {
         }),
       });
       setHasSavedRecords(true);
+      lastAttemptRef.current = null;
 
       setSubmitMsg({
         type: 'success',
-        text: `Attendance saved: ${res.count} records processed with zero deadlocks. (Idempotency Key: ${idempotencyKey.slice(0, 20)}...)`,
+        text: `Attendance saved for ${res.count} student${res.count === 1 ? '' : 's'} on ${selectedDate}.`,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to submit attendance';

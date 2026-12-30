@@ -43,6 +43,7 @@ export default function TeacherMarksPage() {
   const [selectedClass, setSelectedClass] = useState<string>('');
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [marksMap, setMarksMap] = useState<Record<string, number>>({});
+  const [enteredMap, setEnteredMap] = useState<Record<string, boolean>>({});
   const [absentMap, setAbsentMap] = useState<Record<string, boolean>>({});
   const [remarksMap, setRemarksMap] = useState<Record<string, string>>({});
   const [hasSavedMarks, setHasSavedMarks] = useState(false);
@@ -73,6 +74,7 @@ export default function TeacherMarksPage() {
       }
     } catch (err) {
       console.error(err);
+      setResultMsg({ type: 'error', text: err instanceof Error ? err.message : 'Assessments could not be loaded.' });
     }
     return '';
   };
@@ -94,6 +96,7 @@ export default function TeacherMarksPage() {
       }
     } catch (err) {
       console.error(err);
+      setResultMsg({ type: 'error', text: err instanceof Error ? err.message : 'Academic terms and subjects could not be loaded.' });
     }
   };
 
@@ -208,6 +211,7 @@ export default function TeacherMarksPage() {
       (marksRes.marks || []).forEach((m) => savedById.set(m.studentId, m));
 
       const nextMarks: Record<string, number> = {};
+      const nextEntered: Record<string, boolean> = {};
       const nextAbsent: Record<string, boolean> = {};
       const nextRemarks: Record<string, string> = {};
       let foundAny = false;
@@ -217,21 +221,24 @@ export default function TeacherMarksPage() {
         if (saved) {
           foundAny = true;
           nextMarks[s.id] = Number(saved.marksObtained) || 0;
+          nextEntered[s.id] = true;
           const isAbs = (saved.remarks || '').toUpperCase() === 'ABSENT';
           nextAbsent[s.id] = isAbs;
           if (saved.remarks) nextRemarks[s.id] = saved.remarks;
         } else {
           nextMarks[s.id] = 0;
+          nextEntered[s.id] = false;
           nextAbsent[s.id] = false;
         }
       });
 
       setHasSavedMarks(foundAny);
       setMarksMap(nextMarks);
+      setEnteredMap(nextEntered);
       setAbsentMap(nextAbsent);
       setRemarksMap(nextRemarks);
-    } catch {
-      // ignore
+    } catch (err) {
+      setResultMsg({ type: 'error', text: err instanceof Error ? err.message : 'Saved marks could not be loaded.' });
     } finally {
       setLoadingMarks(false);
     }
@@ -249,15 +256,19 @@ export default function TeacherMarksPage() {
         await loadSavedMarksForAssessment(assessmentId, list);
       } else {
         const defaultMarks: Record<string, number> = {};
+        const defaultEntered: Record<string, boolean> = {};
         list.forEach((s) => {
           defaultMarks[s.id] = 0;
+          defaultEntered[s.id] = false;
         });
         setMarksMap(defaultMarks);
+        setEnteredMap(defaultEntered);
         setAbsentMap({});
         setHasSavedMarks(false);
       }
     } catch (err) {
       console.error(err);
+      setResultMsg({ type: 'error', text: err instanceof Error ? err.message : 'Student roster could not be loaded.' });
     }
   };
 
@@ -282,10 +293,20 @@ export default function TeacherMarksPage() {
       ...prev,
       [studentId]: num,
     }));
+    setEnteredMap((prev) => ({ ...prev, [studentId]: true }));
   };
 
   const handleSubmitMarks = async () => {
     if (!selectedAssessmentId || students.length === 0) return;
+
+    const incompleteCount = students.filter((student) => !absentMap[student.id] && !enteredMap[student.id]).length;
+    if (incompleteCount > 0) {
+      setResultMsg({
+        type: 'error',
+        text: `Enter marks or mark absent for all students. ${incompleteCount} row(s) need attention.`,
+      });
+      return;
+    }
 
     setSubmitting(true);
     setResultMsg(null);
@@ -355,7 +376,7 @@ export default function TeacherMarksPage() {
                 variant="primary"
                 size="sm"
                 onClick={handleSubmitMarks}
-                disabled={submitting || students.length === 0}
+                disabled={submitting || students.length === 0 || !selectedAssessmentId}
               >
                 {submitting ? '[ COMPUTING & SAVING... ]' : 'SAVE MARKS SHEET'}
               </SquareButton>
@@ -364,10 +385,11 @@ export default function TeacherMarksPage() {
 
           {resultMsg && (
             <div
+              role={resultMsg.type === 'error' ? 'alert' : 'status'}
               className={`p-3 text-xs border ${
                 resultMsg.type === 'success'
                   ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-600 text-emerald-900 dark:text-emerald-200'
-                  : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-200'
+                  : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-800 dark:text-red-200'
               }`}
             >
               [{resultMsg.type.toUpperCase()}]: {resultMsg.text}
@@ -375,7 +397,7 @@ export default function TeacherMarksPage() {
           )}
 
           {assessments.length === 0 && (
-            <div className="bg-amber-50 dark:bg-amber-950/60 border border-amber-600 p-4 text-xs text-amber-200 flex justify-between items-center">
+            <div className="bg-amber-50 dark:bg-amber-950/60 border border-amber-400 dark:border-amber-600 p-4 text-xs text-amber-900 dark:text-amber-200 flex justify-between items-center">
               <div>
                 <div className="font-bold uppercase tracking-wider">[ DEPENDENCY REQUIRED ]: No Exam Assessments Found</div>
                 <p className="text-amber-800 dark:text-amber-300 mt-1">
@@ -548,8 +570,10 @@ export default function TeacherMarksPage() {
                               setAbsentMap((prev) => ({ ...prev, [student.id]: checked }));
                               if (checked) {
                                 setMarksMap((prev) => ({ ...prev, [student.id]: 0 }));
+                                setEnteredMap((prev) => ({ ...prev, [student.id]: true }));
                                 setRemarksMap((prev) => ({ ...prev, [student.id]: 'ABSENT' }));
                               } else {
+                                setEnteredMap((prev) => ({ ...prev, [student.id]: false }));
                                 setRemarksMap((prev) => ({
                                   ...prev,
                                   [student.id]: prev[student.id] === 'ABSENT' ? '' : prev[student.id],

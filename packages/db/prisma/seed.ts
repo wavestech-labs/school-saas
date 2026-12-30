@@ -1,14 +1,15 @@
-import { PrismaClient } from '@prisma/client';
+import { createRuntimeDatabaseClient } from '../src/client.js';
 
-const prisma = new PrismaClient({
-  datasources: { db: { url: process.env.SEED_DATABASE_URL || process.env.DATABASE_URL } },
-});
+const seedUrl = process.env.SEED_DATABASE_URL || process.env.DATABASE_URL;
+if (!seedUrl) throw new Error('Set SEED_DATABASE_URL or DATABASE_URL for the isolated seed database.');
+const prisma = createRuntimeDatabaseClient(seedUrl);
 
 export async function seedDatabase() {
   console.log('--- Starting Database Seeding ---');
 
   // Clean existing data
   await prisma.auditLog.deleteMany();
+  await prisma.feePayment.deleteMany();
   await prisma.feeInvoice.deleteMany();
   await prisma.attendanceRecord.deleteMany();
   await prisma.studentGuardian.deleteMany();

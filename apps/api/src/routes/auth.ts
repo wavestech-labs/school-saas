@@ -1,11 +1,11 @@
 import { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
-import bcrypt from 'bcryptjs';
 import { prisma } from '@school-saas/db';
 import { LoginRequestSchema, RefreshTokenRequestSchema, SchoolRole } from '@school-saas/contracts';
 import { authenticateToken } from '../plugins/auth.js';
 import { UserTokenPayload } from '../types.js';
 import { sendMailIfConfigured, isSmtpConfigured } from '../lib/mailer.js';
+import { hashPassword, verifyPassword } from '../lib/password.js';
 
 function isStrongPassword(password: string | undefined): password is string {
   return Boolean(
@@ -25,7 +25,8 @@ export async function authRoutes(fastify: FastifyInstance) {
     const { email, password } = parseResult.data;
     let schoolId = parseResult.data.schoolId;
     if (parseResult.data.schoolDomain) {
-      const host = parseResult.data.schoolDomain.trim().toLowerCase().replace(/\.$/, '');
+      const suppliedAddress = parseResult.data.schoolDomain.trim().toLowerCase().replace(/\.$/, '');
+      const host = suppliedAddress.includes('.') ? suppliedAddress.split('.')[0] : suppliedAddress;
       const domain = await prisma.schoolDomain.findUnique({ where: { hostname: host }, select: { schoolId: true, status: true } });
       if (!domain || domain.status !== 'ACTIVE') {
         return reply.status(404).send({ error: 'SCHOOL_DOMAIN_NOT_FOUND', message: 'This school address is not active.' });
@@ -62,7 +63,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    const { valid: isMatch, needsRehash } = await verifyPassword(password, user.passwordHash);
     if (!isMatch) {
       const nextAttempts = (user.failedLoginAttempts || 0) + 1;
       const shouldLock = nextAttempts >= 5;
@@ -81,12 +82,14 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
+    const upgradedHash = needsRehash ? await hashPassword(password) : undefined;
     await prisma.user.update({
       where: { id: user.id },
       data: {
         failedLoginAttempts: 0,
         lockedUntil: null,
         lastLoginAt: new Date(),
+        ...(upgradedHash ? { passwordHash: upgradedHash } : {}),
       },
     });
 
@@ -242,7 +245,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       const resetUrl = `${webBase}/reset-password?token=${rawToken}`;
       const delivery = await sendMailIfConfigured({
         to: user.email,
-        subject: 'Nivexa School ERP — Password Reset Link',
+        subject: 'WavesEdu — Password Reset Link',
         text: `Reset your password using this link (valid for 30 minutes):\n${resetUrl}`,
       });
       if (!delivery.sent) request.log.error({ code: 'RESET_EMAIL_DELIVERY_FAILED' }, 'Password reset delivery failed');
@@ -279,7 +282,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
-    const newHash = await bcrypt.hash(body.newPassword, 12);
+    const newHash = await hashPassword(body.newPassword);
     await prisma.user.update({
       where: { id: user.id },
       data: {

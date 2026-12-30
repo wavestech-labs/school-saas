@@ -1,13 +1,15 @@
 param (
   [string]$Database = $env:BACKUP_DATABASE,
   [string]$BackupDir = "backups",
-  [string]$Passphrase = $env:BACKUP_PASSPHRASE
+  [string]$Passphrase = $env:BACKUP_PASSPHRASE,
+  [string]$ContainerName = "school_saas_postgres"
 )
 
 $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent $PSScriptRoot
 if (-not $Database) { $Database = "school_saas" }
 if ($Database -notmatch '^[a-z][a-z0-9_]{0,62}$') { throw "Database name is invalid." }
+if ($ContainerName -notmatch '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$') { throw "Container name is invalid." }
 if (-not $Passphrase -or $Passphrase.Length -lt 20) {
   throw "Set BACKUP_PASSPHRASE to a unique secret with at least 20 characters. No default key is used."
 }
@@ -32,9 +34,9 @@ $TemporaryArtifacts = @($DumpFile, $EncryptedFile, $ChecksumFile)
 
 try {
   Write-Host "[1/3] Dumping PostgreSQL database '$Database'..." -ForegroundColor Cyan
-  docker exec school_saas_postgres pg_dump -U postgres -d $Database --format=custom --file=$ContainerDump
+  docker exec $ContainerName pg_dump -U postgres -d $Database --format=custom --file=$ContainerDump
   if ($LASTEXITCODE -ne 0) { throw "pg_dump failed in container" }
-  docker cp "school_saas_postgres:$ContainerDump" $DumpFile
+  docker cp "${ContainerName}:$ContainerDump" $DumpFile
   if ($LASTEXITCODE -ne 0) { throw "Could not copy database dump from PostgreSQL container" }
 
   Write-Host "[2/3] Encrypting with AES-256-CBC and an authenticated HMAC-SHA256 envelope..." -ForegroundColor Cyan
@@ -92,7 +94,7 @@ try {
   }
   throw
 } finally {
-  docker exec school_saas_postgres rm -f $ContainerDump | Out-Null
+  docker exec $ContainerName rm -f $ContainerDump | Out-Null
   $Rng.Dispose()
   if ($KeyMaterial) { [Array]::Clear($KeyMaterial, 0, $KeyMaterial.Length) }
   if ($Aes) { $Aes.Dispose() }

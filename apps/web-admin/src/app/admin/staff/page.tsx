@@ -8,6 +8,7 @@ import { SquareLayout } from '@/components/ui/SquareLayout';
 import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareCard, SquareButton, SquareBadge, SquareInput, SquareSelect } from '@/components/ui/SquarePrimitives';
 import { SquareTable, Column } from '@/components/ui/SquareTable';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface StaffMember {
   id: string;
@@ -72,6 +73,10 @@ export default function StaffDirectoryPage() {
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [sharedCredentials, setSharedCredentials] = useState<CredentialsPayload | null>(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
+  const [confirmSensitiveEdit, setConfirmSensitiveEdit] = useState<{
+    deactivating: boolean;
+    resettingPassword: boolean;
+  } | null>(null);
 
   // Edit / Reset Password modal state
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
@@ -139,8 +144,7 @@ export default function StaffDirectoryPage() {
     setEditResetPassword('');
   };
 
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const performSaveEdit = async () => {
     if (!editingStaff) return;
     setSavingEdit(true);
     setMsg(null);
@@ -163,13 +167,27 @@ export default function StaffDirectoryPage() {
         setCopiedCreds(false);
         setSharedCredentials(res.credentials);
       }
+      setConfirmSensitiveEdit(null);
       setEditingStaff(null);
       await loadStaff();
     } catch (err: unknown) {
-      setMsg({ type: 'error', text: err instanceof Error ? err.message : 'Failed to update staff member' });
+      setConfirmSensitiveEdit(null);
+      setMsg({ type: 'error', text: err instanceof Error ? err.message : 'Unable to update staff member. Please try again.' });
     } finally {
       setSavingEdit(false);
     }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaff) return;
+    const deactivating = editingStaff.isActive && !editActive;
+    const resettingPassword = editResetPassword.trim().length > 0;
+    if (deactivating || resettingPassword) {
+      setConfirmSensitiveEdit({ deactivating, resettingPassword });
+      return;
+    }
+    await performSaveEdit();
   };
 
   useEffect(() => {
@@ -612,6 +630,29 @@ export default function StaffDirectoryPage() {
             </div>
           )}
         </div>
+        <ConfirmDialog
+          open={confirmSensitiveEdit !== null && editingStaff !== null}
+          variant={confirmSensitiveEdit?.deactivating ? 'danger' : 'warning'}
+          loading={savingEdit}
+          title={
+            confirmSensitiveEdit?.deactivating
+              ? 'Deactivate Staff Account?'
+              : 'Reset Staff Password?'
+          }
+          description={
+            confirmSensitiveEdit?.deactivating && confirmSensitiveEdit?.resettingPassword
+              ? `Save changes for ${editingStaff?.name || editingStaff?.email}, deactivate their account, and reset their password?`
+              : confirmSensitiveEdit?.deactivating
+                ? `Deactivate ${editingStaff?.name || editingStaff?.email}? They will lose access immediately.`
+                : `Reset the password for ${editingStaff?.name || editingStaff?.email}?`
+          }
+          consequence="All active sessions for this user will be revoked immediately."
+          confirmLabel={confirmSensitiveEdit?.deactivating ? 'Deactivate & Save' : 'Reset Password & Save'}
+          onCancel={() => {
+            if (!savingEdit) setConfirmSensitiveEdit(null);
+          }}
+          onConfirm={performSaveEdit}
+        />
       </SquareLayout>
     );
   }

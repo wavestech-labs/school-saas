@@ -28,7 +28,12 @@ test('Deep Testing 3: Concurrency & Race-Condition Verification', async (t) => {
   const adminToken = adminLogin.json().accessToken;
 
   const students = await prisma.student.findMany({
-    where: { schoolId: schoolA.id },
+    // Earlier academic workflows deliberately issue a transfer certificate
+    // for A001. Cashier scenarios must use active students, independent of
+    // test-file execution order, so they exercise payment integrity rather
+    // than the separate inactive-student guard.
+    where: { schoolId: schoolA.id, status: 'ACTIVE' },
+    orderBy: { admissionNo: 'asc' },
     take: 3,
   });
 
@@ -42,6 +47,13 @@ test('Deep Testing 3: Concurrency & Race-Condition Verification', async (t) => {
   await t.test('1. Parallel Attendance Submissions: Identical idempotencyKey resolves safely with 0 duplicates', async () => {
     const sharedKey = `race-idemp-${Date.now()}`;
     const testDate = '2026-11-25';
+    await prisma.attendanceRecord.deleteMany({
+      where: {
+        schoolId: schoolA.id,
+        studentId: { in: [students[0].id, students[1].id] },
+        attendanceDate: new Date(testDate),
+      },
+    });
 
     const payload = {
       date: testDate,
@@ -113,6 +125,13 @@ test('Deep Testing 3: Concurrency & Race-Condition Verification', async (t) => {
   await t.test('2. Concurrent conflicting attendance updates are rejected without overwriting', async () => {
     const testDate = '2026-11-26';
     const targetStudentId = students[0].id;
+    await prisma.attendanceRecord.deleteMany({
+      where: {
+        schoolId: schoolA.id,
+        studentId: targetStudentId,
+        attendanceDate: new Date(testDate),
+      },
+    });
 
     // Fire 10 simultaneous conflicting status updates (alternating PRESENT and ABSENT)
     const requests = Array.from({ length: 10 }, (_, i) =>
@@ -300,8 +319,16 @@ test('Deep Testing 3: Concurrency & Race-Condition Verification', async (t) => {
     }));
 
     const responses = await Promise.all(requests);
-    assert.equal(responses.filter((response) => response.statusCode === 200).length, 1);
-    assert.equal(responses.filter((response) => response.statusCode === 400 && response.json().error === 'OVERPAYMENT').length, 2);
+    assert.equal(
+      responses.filter((response) => response.statusCode === 200).length,
+      1,
+      `Expected one successful concurrent payment; got ${JSON.stringify(responses.map((response) => ({ statusCode: response.statusCode, body: response.body })))}`,
+    );
+    assert.equal(
+      responses.filter((response) => response.statusCode === 400 && response.json().error === 'OVERPAYMENT').length,
+      2,
+      `Expected two overpayment rejections; got ${JSON.stringify(responses.map((response) => ({ statusCode: response.statusCode, body: response.body })))}`,
+    );
     assert.equal(await prisma.feePayment.count({ where: { schoolId: schoolA.id, invoiceId: invoice.id } }), 1);
     assert.equal((await prisma.feeInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).paidPaise, 600n);
   });

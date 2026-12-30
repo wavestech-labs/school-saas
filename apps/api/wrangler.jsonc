@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4.171.1/config-schema.json",
+  "name": "wavesedu-api",
+  "account_id": "4447ce1ca590758b619b46ab2a35f9b1",
+  "workers_dev": true,
+  "main": "src/cloudflare-worker.ts",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat", "allow_eval_during_startup"],
+  "vars": {
+    "NODE_ENV": "production",
+    "CORS_ORIGINS": "https://wavesedu.wavestech-devops.workers.dev",
+    "WEB_APP_URL": "https://wavesedu.wavestech-devops.workers.dev",
+    "WAVESEDU_SERVER_ID": "wavesedu-cloudflare",
+    "WAVESEDU_RUNTIME": "cloudflare-workers"
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "e2bba3b62af5403493bef14d5865bad2"
+    }
+  ]
+}

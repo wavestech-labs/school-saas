@@ -10,11 +10,13 @@
  * 5. Isolated from production; clearly labeled as QA test accounts.
  */
 
-import { PrismaClient } from '@prisma/client';
+import { createRuntimeDatabaseClient } from '@school-saas/db';
 import bcrypt from 'bcryptjs';
 import { SchoolRole } from '@school-saas/contracts';
 
-const prisma = new PrismaClient();
+const databaseUrl = process.env.SEED_DATABASE_URL || process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error('Set SEED_DATABASE_URL or DATABASE_URL to an isolated QA database.');
+const prisma = createRuntimeDatabaseClient(databaseUrl);
 
 export async function seedQaAccounts() {
   if (process.env.QA_SEED_ALLOWED !== 'true') {

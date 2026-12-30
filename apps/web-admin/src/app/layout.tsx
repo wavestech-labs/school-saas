@@ -3,8 +3,11 @@ import './globals.css';
 import { Providers } from './providers';
 
 export const metadata: Metadata = {
-  title: 'School SaaS Management & Control Plane',
-  description: 'Enterprise Multi-School SaaS Web Admin Portal',
+  title: 'WavesEdu | School Management',
+  description: 'School management platform by Waves Technology.',
+  applicationName: 'WavesEdu',
+  publisher: 'Waves Technology',
+  icons: { icon: '/wavesedu-logo.png', apple: '/wavesedu-logo.png' },
 };
 
 export default function RootLayout({

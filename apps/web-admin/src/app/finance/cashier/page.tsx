@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchWithAuth, clearClientSession, getActiveRole, setActiveSchoolId } from '@/lib/api';
 import { SquareLayout } from '@/components/ui/SquareLayout';
@@ -55,6 +55,7 @@ export default function CashierFeeCounterPage() {
   const [paying, setPaying] = useState(false);
   const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const paymentAttemptRef = useRef<{ signature: string; key: string } | null>(null);
   const [schoolInvoices, setSchoolInvoices] = useState<
     Array<{
       id: string;
@@ -146,7 +147,9 @@ export default function CashierFeeCounterPage() {
   };
 
   const handleCollectPayment = async () => {
-    if (!selectedInvoiceId || !paymentRupees || parseFloat(paymentRupees) <= 0) {
+    const amountRupeesValue = Number(paymentRupees);
+    const amountPaiseValue = Math.round(amountRupeesValue * 100);
+    if (!selectedInvoiceId || !paymentRupees || !Number.isFinite(amountRupeesValue) || amountRupeesValue <= 0 || !Number.isSafeInteger(amountPaiseValue)) {
       setError('Please enter a valid payment amount greater than ₹0.');
       return;
     }
@@ -154,7 +157,14 @@ export default function CashierFeeCounterPage() {
     setPaying(true);
     setError(null);
     try {
-      const amountPaise = BigInt(Math.round(parseFloat(paymentRupees) * 100)).toString();
+      const amountPaise = BigInt(amountPaiseValue).toString();
+      const signature = `${selectedInvoiceId}|${amountPaise}|${paymentMode}|${remarks.trim()}`;
+      if (!paymentAttemptRef.current || paymentAttemptRef.current.signature !== signature) {
+        const key = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `pay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        paymentAttemptRef.current = { signature, key };
+      }
 
       const res = await fetchWithAuth<{
         invoice: unknown;
@@ -166,9 +176,11 @@ export default function CashierFeeCounterPage() {
           amountPaise,
           paymentMode,
           remarks,
+          idempotencyKey: paymentAttemptRef.current.key,
         }),
       });
 
+      paymentAttemptRef.current = null;
       setReceipt(res.receipt);
       await lookupStudent(admissionNo, true); // Preserve receipt display
       await loadSchoolInvoices();
@@ -215,7 +227,7 @@ export default function CashierFeeCounterPage() {
           </div>
 
           {error && (
-            <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-3 text-xs text-red-200 no-print">
+            <div role="alert" className="bg-red-50 dark:bg-red-950/80 border border-red-300 dark:border-red-700 p-3 text-xs text-red-800 dark:text-red-200 rounded-xl no-print">
               [TRANSACTION ERROR]: {error}
             </div>
           )}
@@ -286,7 +298,7 @@ export default function CashierFeeCounterPage() {
                     </strong>
                   </div>
                   <div className="text-[10px] text-slate-500 pt-1">
-                    CBSE rule: 0% 1st child, 15% 2nd child, 25% 3rd+ child.
+                    Current school policy: 0% for the first child, 15% for the second, and 25% for third and later children.
                   </div>
                 </div>
               </SquareCard>

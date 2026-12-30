@@ -195,8 +195,6 @@ function DesktopApp() {
 }
 
 export function App() {
-  if (import.meta.env.PROD && import.meta.env.VITE_APP_URL) {
-    return <HostedErpLaunchScreen />;
-  }
+  if (import.meta.env.PROD) return <HostedErpLaunchScreen />;
   return <DesktopApp />;
 }

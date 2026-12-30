@@ -1,9 +1,17 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "school-saas-cloudflare-compat",
+  "name": "wavesedu",
+  "account_id": "4447ce1ca590758b619b46ab2a35f9b1",
+  "workers_dev": true,
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-08",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "vars": {
+    "CORS_ORIGINS": "https://wavesedu.wavestech-devops.workers.dev",
+    "WEB_APP_URL": "https://wavesedu.wavestech-devops.workers.dev",
+    "API_ORIGIN": "https://wavesedu-api.wavestech-devops.workers.dev",
+    "WAVESEDU_SERVER_ID": "wavesedu-cloudflare"
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -11,7 +19,7 @@
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "school-saas-cloudflare-compat"
+      "service": "wavesedu"
     }
   ]
 }

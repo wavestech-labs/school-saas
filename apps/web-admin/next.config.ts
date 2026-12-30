@@ -12,12 +12,21 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@prisma/client"],
   async headers() {
     const isProduction = process.env.NODE_ENV === "production";
+    let localApiOrigin = "http://127.0.0.1:4000";
+    try {
+      const configuredApi = new URL(process.env.NEXT_PUBLIC_API_URL || localApiOrigin);
+      if (configuredApi.protocol === "http:" && ["localhost", "127.0.0.1"].includes(configuredApi.hostname)) {
+        localApiOrigin = configuredApi.origin;
+      }
+    } catch {
+      // Keep the development policy restricted to the loopback default.
+    }
     const scriptSources = isProduction
       ? "'self' 'unsafe-inline'"
       : "'self' 'unsafe-inline' 'unsafe-eval'";
     const connectSources = isProduction
       ? "'self'"
-      : "'self' http://localhost:4000 http://127.0.0.1:4000";
+      : `'self' ${localApiOrigin}`;
     const contentSecurityPolicy = [
       "default-src 'self'",
       `script-src ${scriptSources}`,

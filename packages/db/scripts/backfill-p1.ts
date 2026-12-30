@@ -1,16 +1,12 @@
 import path from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { createRuntimeDatabaseClient } from '../src/client.js';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
-const prisma = new PrismaClient({
-  datasources: {
-    db: {
-      url: process.env.MIGRATOR_DATABASE_URL || process.env.DATABASE_URL,
-    },
-  },
-});
+const databaseUrl = process.env.MIGRATOR_DATABASE_URL || process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error('Set MIGRATOR_DATABASE_URL or DATABASE_URL before running the backfill.');
+const prisma = createRuntimeDatabaseClient(databaseUrl);
 
 async function main() {
   console.log('Running P1 backward-compatible backfill...');

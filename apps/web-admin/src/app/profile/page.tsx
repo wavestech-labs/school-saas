@@ -391,7 +391,7 @@ export default function PersonalProfilePage() {
                     <IdCardTemplate
                       school={
                         profile.school || {
-                          name: 'Nivexa School ERP',
+                          name: 'WavesEdu',
                         }
                       }
                       academicYear={profile.currentAcademicYear}

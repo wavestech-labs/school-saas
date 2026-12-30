@@ -16,6 +16,7 @@
     "test": "tsx --test tests/runtime-database-url.test.ts tests/rls.test.ts tests/security-penetration.test.ts"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "6.19.3",
     "@prisma/client": "^6.19.3",
     "@school-saas/contracts": "workspace:*",
     "dotenv": "^16.6.1",

@@ -24,6 +24,8 @@ $WebErrorLog = Join-Path $env:TEMP "school-saas-ci-web-$TestDbName.err.log"
 $QaLog = Join-Path $env:TEMP "school-saas-ci-qa-$TestDbName.log"
 $QaErrorLog = Join-Path $env:TEMP "school-saas-ci-qa-$TestDbName.err.log"
 $QaProcess = $null
+$ApiPort = 4401
+$WebPort = 3301
 
 try {
   Write-Host "Starting PostgreSQL..." -ForegroundColor Cyan
@@ -81,10 +83,12 @@ try {
 
   $env:NODE_ENV = "development"
   $env:HOST = "127.0.0.1"
-  $env:PORT = "4000"
+  $env:PORT = "$ApiPort"
+  $env:CORS_ORIGINS = "http://127.0.0.1:$WebPort,http://localhost:$WebPort"
   $ApiProcess = Start-Process -FilePath "pnpm.cmd" -ArgumentList @("--filter", "@school-saas/api", "dev") -WorkingDirectory $RootDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $ApiLog -RedirectStandardError $ApiErrorLog
-  $env:NEXT_PUBLIC_API_URL = "http://localhost:4000"
-  $WebProcess = Start-Process -FilePath "pnpm.cmd" -ArgumentList @("--filter", "@school-saas/web-admin", "dev") -WorkingDirectory $RootDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $WebLog -RedirectStandardError $WebErrorLog
+  $env:NEXT_PUBLIC_API_URL = "http://127.0.0.1:$ApiPort"
+  $env:PORT = "$WebPort"
+  $WebProcess = Start-Process -FilePath "pnpm.cmd" -ArgumentList @("--filter", "@school-saas/web-admin", "exec", "next", "dev", "--hostname", "127.0.0.1", "--port", "$WebPort") -WorkingDirectory $RootDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $WebLog -RedirectStandardError $WebErrorLog
 
   $ApiReady = $false
   $WebReady = $false
@@ -100,8 +104,8 @@ try {
     } catch { return $false }
   }
   for ($Attempt = 0; $Attempt -lt 45; $Attempt++) {
-    $ApiReady = & $TestEndpoint "http://127.0.0.1:4000/health/ready"
-    $WebReady = & $TestEndpoint "http://127.0.0.1:3000/login"
+    $ApiReady = & $TestEndpoint "http://127.0.0.1:$ApiPort/health/ready"
+    $WebReady = & $TestEndpoint "http://127.0.0.1:$WebPort/login"
     if ($ApiReady -and $WebReady) { break }
     Start-Sleep -Seconds 2
   }
@@ -110,7 +114,8 @@ try {
   Write-Host "API and web app are ready." -ForegroundColor Green
 
   Write-Host "Running real-browser workflows and cross-tenant access checks..." -ForegroundColor Yellow
-  $env:API_BASE_URL = "http://127.0.0.1:4000"
+  $env:API_BASE_URL = "http://127.0.0.1:$ApiPort"
+  $env:WEB_BASE_URL = "http://127.0.0.1:$WebPort"
   # Launch tsx through Node directly so the recorded process exit code is the QA
   # process exit code, rather than the pnpm.cmd shim's status on Windows.
   $TsxCli = Join-Path $RootDir "apps/web-admin/node_modules/tsx/dist/cli.mjs"

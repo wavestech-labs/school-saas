@@ -4,7 +4,7 @@ import { prisma, withTenantContext } from '@school-saas/db';
 import { authenticateToken, requireActiveSchool, requireSchoolRole } from '../plugins/auth.js';
 import { sendMailIfConfigured } from '../lib/mailer.js';
 import crypto from 'node:crypto';
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '../lib/password.js';
 
 const ALLOWED_STAFF_ROLES = new Set<string>([
   SchoolRole.SCHOOL_OWNER,
@@ -309,6 +309,12 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         let sec = null;
         if (resolvedSectionId) {
           sec = cls.sections.find((s) => s.id === resolvedSectionId);
+          if (!sec) {
+            return reply.status(400).send({
+              error: 'INVALID_SECTION',
+              message: 'Selected section does not belong to the selected class.',
+            });
+          }
         } else if (cls.sections.length > 0) {
           sec = cls.sections[0];
           resolvedSectionId = sec.id;
@@ -343,6 +349,18 @@ export async function schoolRoutes(fastify: FastifyInstance) {
           where: { schoolId, isCurrent: true },
         });
         resolvedAcademicYearId = activeYear ? activeYear.id : null;
+      }
+      if (resolvedAcademicYearId) {
+        const academicYear = await prisma.academicYear.findFirst({
+          where: { id: resolvedAcademicYearId, schoolId },
+          select: { id: true },
+        });
+        if (!academicYear) {
+          return reply.status(400).send({
+            error: 'INVALID_ACADEMIC_YEAR',
+            message: 'Selected academic year does not belong to this school.',
+          });
+        }
       }
 
       // Check unique admissionNo in this school
@@ -428,7 +446,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
 
           if (guardianEmail) {
             const tempPass = `Nvx@${crypto.randomBytes(4).toString('hex')}`;
-            const defaultHash = await bcrypt.hash(tempPass, 10);
+            const defaultHash = await hashPassword(tempPass);
             const guardianUser = await tx.user.upsert({
               where: { email: guardianEmail },
               update: { isActive: true },
@@ -743,7 +761,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
 
         if (email) {
           const tempPass = `Nvx@${crypto.randomBytes(4).toString('hex')}`;
-          const defaultHash = await bcrypt.hash(tempPass, 10);
+          const defaultHash = await hashPassword(tempPass);
           const u = await tx.user.upsert({
             where: { email },
             update: { isActive: true },
@@ -1211,6 +1229,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       const schoolId = request.schoolContext!.id;
       const body = request.body as {
         studentIds: string[];
+        sourceClassId?: string;
         sourceClass: string;
         targetClass: string;
         targetClassId?: string;
@@ -1235,6 +1254,34 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       const targetClass = body.targetClass.trim();
       const isGraduation = targetClass.toUpperCase() === 'GRADUATED' || targetClass.toUpperCase() === 'ALUMNI';
 
+      // Resolve every relational destination inside the active tenant before writing.
+      // The UI sends IDs, but they must never be trusted without a school ownership check.
+      if (body.targetAcademicYearId) {
+        const targetYear = await prisma.academicYear.findFirst({
+          where: { id: body.targetAcademicYearId, schoolId },
+          select: { id: true },
+        });
+        if (!targetYear) {
+          return reply.status(400).send({
+            error: 'VALIDATION_ERROR',
+            message: 'The selected academic year does not belong to this school.',
+          });
+        }
+      }
+
+      if (body.sourceClassId) {
+        const sourceClass = await prisma.schoolClass.findFirst({
+          where: { id: body.sourceClassId, schoolId },
+          select: { id: true },
+        });
+        if (!sourceClass) {
+          return reply.status(400).send({
+            error: 'VALIDATION_ERROR',
+            message: 'The selected source class does not belong to this school.',
+          });
+        }
+      }
+
       let resolvedClassId = body.targetClassId;
       let resolvedSectionId = body.targetSectionId;
 
@@ -1257,7 +1304,42 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         }
       }
 
-      const result = await prisma.$transaction(async (tx) => {
+      if (!isGraduation && resolvedClassId) {
+        const destinationClass = await prisma.schoolClass.findFirst({
+          where: { id: resolvedClassId, schoolId },
+          select: { id: true },
+        });
+        if (!destinationClass) {
+          return reply.status(400).send({
+            error: 'VALIDATION_ERROR',
+            message: 'The selected destination class does not belong to this school.',
+          });
+        }
+
+        if (resolvedSectionId) {
+          const destinationSection = await prisma.classSection.findFirst({
+            where: { id: resolvedSectionId, classId: resolvedClassId, schoolId },
+            select: { id: true },
+          });
+          if (!destinationSection) {
+            return reply.status(400).send({
+              error: 'VALIDATION_ERROR',
+              message: 'The selected destination section does not belong to the destination class.',
+            });
+          }
+        }
+      }
+
+      if (!isGraduation && !resolvedClassId) {
+        return reply.status(400).send({
+          error: 'VALIDATION_ERROR',
+          message: 'Choose a destination class that belongs to this school.',
+        });
+      }
+
+      let result: { conflict: boolean; count: number };
+      try {
+        result = await prisma.$transaction(async (tx) => {
         const existingStudents = await tx.student.findMany({
           where: { schoolId, id: { in: body.studentIds } },
           select: {
@@ -1267,13 +1349,30 @@ export async function schoolRoutes(fastify: FastifyInstance) {
             classId: true,
             sectionId: true,
             rollNumber: true,
+            status: true,
+            classSection: true,
           },
         });
+
+        const sourceClassId = body.sourceClassId || existingStudents[0]?.classId || undefined;
+        if (
+          existingStudents.length !== new Set(body.studentIds).size ||
+          existingStudents.some((student) =>
+            student.status !== 'ACTIVE' ||
+            (body.sourceClassId
+              ? student.classId !== body.sourceClassId
+              : student.classSection !== body.sourceClass)
+          )
+        ) {
+          return { conflict: true as const, count: 0 };
+        }
 
         const updateRes = await tx.student.updateMany({
           where: {
             schoolId,
             id: { in: body.studentIds },
+            ...(body.sourceClassId ? { classId: sourceClassId } : { classSection: body.sourceClass }),
+            status: 'ACTIVE',
           },
           data: {
             classSection: targetClass,
@@ -1283,6 +1382,10 @@ export async function schoolRoutes(fastify: FastifyInstance) {
             status: isGraduation ? 'GRADUATED' : 'ACTIVE',
           },
         });
+
+        if (updateRes.count !== existingStudents.length) {
+          throw new Error('PROMOTION_ROSTER_CHANGED');
+        }
 
         // Preserve promotion & enrollment history without overwriting prior academic year records
         for (const st of existingStudents) {
@@ -1306,14 +1409,16 @@ export async function schoolRoutes(fastify: FastifyInstance) {
               },
             });
 
-            if (st.academicYearId && body.targetAcademicYearId && st.academicYearId !== body.targetAcademicYearId) {
-              await tx.studentEnrollment.updateMany({
-                where: { schoolId, studentId: st.id, academicYearId: st.academicYearId },
-                data: {
-                  enrollmentStatus: isGraduation ? 'COMPLETED' : 'PROMOTED',
-                  promotionStatus: isGraduation ? 'COMPLETED' : 'PROMOTED',
-                },
-              });
+            if (body.targetAcademicYearId) {
+              if (st.academicYearId && st.academicYearId !== body.targetAcademicYearId) {
+                await tx.studentEnrollment.updateMany({
+                  where: { schoolId, studentId: st.id, academicYearId: st.academicYearId },
+                  data: {
+                    enrollmentStatus: isGraduation ? 'COMPLETED' : 'PROMOTED',
+                    promotionStatus: isGraduation ? 'COMPLETED' : 'PROMOTED',
+                  },
+                });
+              }
 
               await tx.studentEnrollment.upsert({
                 where: {
@@ -1361,13 +1466,29 @@ export async function schoolRoutes(fastify: FastifyInstance) {
           },
         });
 
-        return updateRes.count;
-      });
+          return { conflict: false as const, count: updateRes.count };
+        });
+      } catch (err: unknown) {
+        if (err instanceof Error && err.message === 'PROMOTION_ROSTER_CHANGED') {
+          return reply.status(409).send({
+            error: 'STUDENT_ROSTER_CHANGED',
+            message: 'The roster changed while promotion was running. No students were moved. Reload the roster and try again.',
+          });
+        }
+        throw err;
+      }
+
+      if (result.conflict) {
+        return reply.status(409).send({
+          error: 'STUDENT_ROSTER_CHANGED',
+          message: 'One or more selected students are no longer active in the source class. Reload the roster and try again.',
+        });
+      }
 
       return reply.send({
         success: true,
-        promotedCount: result,
-        message: `Successfully promoted ${result} student(s) from ${body.sourceClass} to ${targetClass}.`,
+        promotedCount: result.count,
+        message: `Successfully promoted ${result.count} student(s) from ${body.sourceClass} to ${targetClass}.`,
       });
     }
   );
@@ -1501,7 +1622,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         body.password && body.password.trim().length >= 8
           ? body.password.trim()
           : `Nvx@${crypto.randomBytes(4).toString('hex')}`;
-      const passwordHash = await bcrypt.hash(rawPassword, 10);
+      const passwordHash = await hashPassword(rawPassword);
 
       const existingUser = await prisma.user.findUnique({ where: { email } });
       if (existingUser && !existingUser.isActive) {
@@ -1737,7 +1858,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         if (body.name !== undefined) userUpdate.name = body.name.trim() || null;
         if (body.phone !== undefined) userUpdate.phone = body.phone ? body.phone.trim() : null;
         if (body.newPassword && body.newPassword.length >= 8) {
-          userUpdate.passwordHash = await bcrypt.hash(body.newPassword, 10);
+          userUpdate.passwordHash = await hashPassword(body.newPassword);
           userUpdate.mustChangePassword = true;
           userUpdate.tokenVersion = { increment: 1 };
         }
@@ -1997,7 +2118,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
 
           const email = item.email.trim().toLowerCase();
           const rawPassword = item.password || `Nvx@${crypto.randomBytes(4).toString('hex')}`;
-          const passwordHash = await bcrypt.hash(rawPassword, 10);
+          const passwordHash = await hashPassword(rawPassword);
 
           const existingUser = await tx.user.findUnique({ where: { email } });
           if (existingUser && !existingUser.isActive) continue;
@@ -2702,6 +2823,17 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       const name = body.name.trim();
       const isCurrent = Boolean(body.isCurrent);
 
+      const duplicateYear = await prisma.academicYear.findFirst({
+        where: { schoolId, name: { equals: name, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (duplicateYear) {
+        return reply.status(409).send({
+          error: 'ACADEMIC_YEAR_EXISTS',
+          message: `Academic year "${name}" already exists in this school.`,
+        });
+      }
+
       const academicYear = await prisma.$transaction(async (tx) => {
         if (isCurrent) {
           await tx.academicYear.updateMany({
@@ -2785,7 +2917,44 @@ export async function schoolRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const schoolId = request.schoolContext!.id;
 
-      const [
+      // Run inside one tenant-scoped transaction so Cloudflare Workers (pool max: 1)
+      // avoids opening 8 competing transactions in parallel (P2028 / CPU spikes).
+      const result = await withTenantContext(schoolId, async (tx) => {
+        const [countsRow] = await tx.$queryRaw<Array<{
+          academicYearsCount: bigint;
+          classesCount: bigint;
+          sectionsCount: bigint;
+          subjectsCount: bigint;
+          staffCount: bigint;
+          feeHeadsCount: bigint;
+          studentsCount: bigint;
+        }>>`
+          SELECT
+            (SELECT count(*) FROM academic_years WHERE school_id = ${schoolId}::uuid) AS "academicYearsCount",
+            (SELECT count(*) FROM school_classes WHERE school_id = ${schoolId}::uuid) AS "classesCount",
+            (SELECT count(*) FROM class_sections WHERE school_id = ${schoolId}::uuid) AS "sectionsCount",
+            (SELECT count(*) FROM subjects WHERE school_id = ${schoolId}::uuid) AS "subjectsCount",
+            (SELECT count(*) FROM school_memberships WHERE school_id = ${schoolId}::uuid AND role IN ('TEACHER', 'CLASS_TEACHER', 'ACCOUNTANT')) AS "staffCount",
+            (SELECT count(*) FROM fee_heads WHERE school_id = ${schoolId}::uuid) AS "feeHeadsCount",
+            (SELECT count(*) FROM students WHERE school_id = ${schoolId}::uuid AND status = 'ACTIVE') AS "studentsCount"
+        `;
+        const currentYear = await tx.academicYear.findFirst({
+          where: { schoolId, isCurrent: true },
+          select: { id: true, name: true },
+        });
+        return {
+          academicYearsCount: Number(countsRow?.academicYearsCount ?? 0),
+          classesCount: Number(countsRow?.classesCount ?? 0),
+          sectionsCount: Number(countsRow?.sectionsCount ?? 0),
+          subjectsCount: Number(countsRow?.subjectsCount ?? 0),
+          staffCount: Number(countsRow?.staffCount ?? 0),
+          feeHeadsCount: Number(countsRow?.feeHeadsCount ?? 0),
+          studentsCount: Number(countsRow?.studentsCount ?? 0),
+          currentYear,
+        };
+      });
+
+      const {
         academicYearsCount,
         classesCount,
         sectionsCount,
@@ -2794,21 +2963,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         feeHeadsCount,
         studentsCount,
         currentYear,
-      ] = await Promise.all([
-        prisma.academicYear.count({ where: { schoolId } }),
-        prisma.schoolClass.count({ where: { schoolId } }),
-        prisma.classSection.count({ where: { schoolId } }),
-        prisma.subject.count({ where: { schoolId } }),
-        prisma.schoolMembership.count({
-          where: {
-            schoolId,
-            role: { in: [SchoolRole.TEACHER, SchoolRole.CLASS_TEACHER, SchoolRole.ACCOUNTANT] },
-          },
-        }),
-        prisma.feeHead.count({ where: { schoolId } }),
-        prisma.student.count({ where: { schoolId, status: 'ACTIVE' } }),
-        prisma.academicYear.findFirst({ where: { schoolId, isCurrent: true } }),
-      ]);
+      } = result;
 
       const pendingStages: string[] = [];
       if (academicYearsCount === 0) pendingStages.push('ACADEMIC_YEAR');
@@ -2971,6 +3126,12 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         return reply.status(400).send({ error: 'INVALID_AMOUNT', message: 'Payment amount must be greater than 0' });
       }
       const paymentMode = body.paymentMode || 'CASH';
+      if (!['CASH', 'UPI', 'CARD', 'NET_BANKING', 'CHEQUE'].includes(paymentMode)) {
+        return reply.status(400).send({
+          error: 'INVALID_PAYMENT_MODE',
+          message: 'Choose cash, UPI, card, net banking, or cheque.',
+        });
+      }
 
       const matchesPaymentRequest = (payment: {
         invoiceId: string;
@@ -3450,6 +3611,7 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       return reply.send({
         structures: structures.map((s) => ({
           id: s.id,
+          academicYearId: s.academicYearId,
           classId: s.classId,
           className: s.class.name,
           feeHeadId: s.feeHeadId,
@@ -3510,11 +3672,33 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         academicYearId = activeYear.id;
       }
 
+      const [schoolClass, feeHead, academicYear] = await Promise.all([
+        prisma.schoolClass.findFirst({ where: { id: body.classId, schoolId }, select: { id: true } }),
+        prisma.feeHead.findFirst({ where: { id: body.feeHeadId, schoolId }, select: { id: true } }),
+        prisma.academicYear.findFirst({ where: { id: academicYearId, schoolId }, select: { id: true } }),
+      ]);
+      if (!schoolClass || !feeHead || !academicYear) {
+        return reply.status(400).send({
+          error: 'INVALID_FEE_SCHEDULE_REFERENCE',
+          message: 'Class, fee component, and academic year must all belong to this school.',
+        });
+      }
+
+      const frequency = body.frequency || 'MONTHLY';
+      if (!['MONTHLY', 'QUARTERLY', 'ANNUALLY', 'ONE_TIME'].includes(frequency)) {
+        return reply.status(400).send({ error: 'INVALID_FREQUENCY', message: 'Choose a supported billing cycle.' });
+      }
+
       let amountPaise = BigInt(0);
-      if (body.amountPaise) {
-        amountPaise = BigInt(body.amountPaise);
-      } else if (body.amountRupees !== undefined) {
-        amountPaise = BigInt(Math.round(body.amountRupees * 100));
+      try {
+        if (body.amountPaise !== undefined) {
+          if (!/^\d+$/.test(body.amountPaise)) throw new Error('invalid integer');
+          amountPaise = BigInt(body.amountPaise);
+        } else if (body.amountRupees !== undefined && Number.isFinite(body.amountRupees)) {
+          amountPaise = BigInt(Math.round(body.amountRupees * 100));
+        }
+      } catch {
+        return reply.status(400).send({ error: 'INVALID_AMOUNT', message: 'Fee amount must be a valid rupee or paise value.' });
       }
 
       if (amountPaise <= BigInt(0)) {
@@ -3539,11 +3723,11 @@ export async function schoolRoutes(fastify: FastifyInstance) {
           classId: body.classId,
           feeHeadId: body.feeHeadId,
           amountPaise,
-          frequency: body.frequency || 'MONTHLY',
+          frequency,
         },
         update: {
           amountPaise,
-          frequency: body.frequency || 'MONTHLY',
+          frequency,
         },
         include: {
           class: true,
@@ -3638,6 +3822,25 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         academicYearId = activeYear.id;
       }
 
+      const [schoolClass, academicYear] = await Promise.all([
+        prisma.schoolClass.findFirst({ where: { id: body.classId, schoolId }, select: { id: true } }),
+        prisma.academicYear.findFirst({ where: { id: academicYearId, schoolId }, select: { id: true } }),
+      ]);
+      if (!schoolClass || !academicYear) {
+        return reply.status(400).send({
+          error: 'INVALID_INVOICE_REFERENCE',
+          message: 'Class and academic year must both belong to this school.',
+        });
+      }
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.dueDate)) {
+        return reply.status(400).send({ error: 'INVALID_DUE_DATE', message: 'Enter a valid invoice due date.' });
+      }
+      const parsedDueDate = new Date(`${body.dueDate}T00:00:00.000Z`);
+      if (!Number.isFinite(parsedDueDate.getTime()) || parsedDueDate.toISOString().slice(0, 10) !== body.dueDate) {
+        return reply.status(400).send({ error: 'INVALID_DUE_DATE', message: 'Enter a valid invoice due date.' });
+      }
+
       // Check fee structures configured for this class
       const structures = await prisma.feeStructure.findMany({
         where: { schoolId, classId: body.classId, academicYearId },
@@ -3652,9 +3855,10 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       }
 
       // Query active students in this class
-      const studentWhere: { schoolId: string; classId: string; status: string; id?: string } = {
+      const studentWhere: { schoolId: string; classId: string; academicYearId: string; status: string; id?: string } = {
         schoolId,
         classId: body.classId,
+        academicYearId,
         status: 'ACTIVE',
       };
       if (body.studentId) studentWhere.id = body.studentId;
@@ -3673,7 +3877,6 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         });
       }
 
-      const parsedDueDate = new Date(body.dueDate);
       let generatedCount = 0;
       let skippedCount = 0;
 
@@ -4011,19 +4214,40 @@ export async function schoolRoutes(fastify: FastifyInstance) {
       if (isLeadershipOrAdmin) {
         const todayDate = await getSchoolTodayDate(schoolId);
 
-        const [yearCount, classCount, feeHeadCount, pendingInvoicesCount, studentCount, todayAttendanceCount] =
-          await Promise.all([
-            prisma.academicYear.count({ where: { schoolId, isCurrent: true } }),
-            prisma.schoolClass.count({ where: { schoolId } }),
-            prisma.feeHead.count({ where: { schoolId } }),
-            prisma.feeInvoice.count({
-              where: { schoolId, status: { in: ['PENDING', 'PARTIALLY_PAID'] } },
-            }),
-            prisma.student.count({ where: { schoolId, status: 'ACTIVE' } }),
-            prisma.attendanceRecord.count({
-              where: { schoolId, attendanceDate: todayDate },
-            }),
-          ]);
+        const notifCounts = await withTenantContext(schoolId, async (tx) => {
+          const [row] = await tx.$queryRaw<Array<{
+            yearCount: bigint;
+            classCount: bigint;
+            feeHeadCount: bigint;
+            pendingInvoicesCount: bigint;
+            studentCount: bigint;
+            todayAttendanceCount: bigint;
+          }>>`
+            SELECT
+              (SELECT count(*) FROM academic_years WHERE school_id = ${schoolId}::uuid AND is_current = true) AS "yearCount",
+              (SELECT count(*) FROM school_classes WHERE school_id = ${schoolId}::uuid) AS "classCount",
+              (SELECT count(*) FROM fee_heads WHERE school_id = ${schoolId}::uuid) AS "feeHeadCount",
+              (SELECT count(*) FROM fee_invoices WHERE school_id = ${schoolId}::uuid AND status IN ('PENDING', 'PARTIALLY_PAID')) AS "pendingInvoicesCount",
+              (SELECT count(*) FROM students WHERE school_id = ${schoolId}::uuid AND status = 'ACTIVE') AS "studentCount",
+              (SELECT count(*) FROM attendance_records WHERE school_id = ${schoolId}::uuid AND attendance_date = ${todayDate}::date) AS "todayAttendanceCount"
+          `;
+          return {
+            yearCount: Number(row?.yearCount ?? 0),
+            classCount: Number(row?.classCount ?? 0),
+            feeHeadCount: Number(row?.feeHeadCount ?? 0),
+            pendingInvoicesCount: Number(row?.pendingInvoicesCount ?? 0),
+            studentCount: Number(row?.studentCount ?? 0),
+            todayAttendanceCount: Number(row?.todayAttendanceCount ?? 0),
+          };
+        });
+        const {
+          yearCount,
+          classCount,
+          feeHeadCount,
+          pendingInvoicesCount,
+          studentCount,
+          todayAttendanceCount,
+        } = notifCounts;
 
         if (yearCount === 0) {
           pendingTasks.push({

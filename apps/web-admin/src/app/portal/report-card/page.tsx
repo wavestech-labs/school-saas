@@ -125,7 +125,7 @@ function StudentReportCardContent() {
           </div>
 
           {error && (
-            <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-3 text-xs text-red-200 no-print">
+            <div role="alert" className="bg-red-50 dark:bg-red-950/80 border border-red-300 dark:border-red-700 p-3 text-xs text-red-800 dark:text-red-200 rounded-xl no-print">
               [REPORT CARD ERROR]: {error}
             </div>
           )}

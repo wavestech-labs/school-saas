@@ -7,6 +7,7 @@ import { SquareLayout } from '@/components/ui/SquareLayout';
 import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareCard, SquareButton, SquareBadge, SquareSelect } from '@/components/ui/SquarePrimitives';
 import { SquareTable, Column } from '@/components/ui/SquareTable';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface SchoolClass {
   id: string;
@@ -53,6 +54,13 @@ export default function StudentPromotionPage() {
   const [loading, setLoading] = useState(false);
   const [promoting, setPromoting] = useState(false);
   const [actionMsg, setActionMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [pendingPromotion, setPendingPromotion] = useState<{
+    sourceLabel: string;
+    targetLabel: string;
+    targetClassId?: string;
+    targetSectionId?: string;
+    count: number;
+  } | null>(null);
 
   useEffect(() => {
     async function init() {
@@ -134,12 +142,13 @@ export default function StudentPromotionPage() {
       }
       setStudents(list);
 
-      // Default: automatically pre-select passing students (>= 33%)
-      const passedIds = new Set(list.filter((s) => s.isPassed).map((s) => s.id));
+      // Keep ungraded students visible for manual review; only scored passes are preselected.
+      const passedIds = new Set(list.filter((s) => s.hasMarks && s.isPassed).map((s) => s.id));
       setSelectedIds(passedIds);
     } catch (err: unknown) {
       console.error(err);
       setStudents([]);
+      setActionMsg({ type: 'error', text: err instanceof Error ? err.message : 'Student roster could not be loaded.' });
     } finally {
       setLoading(false);
     }
@@ -173,7 +182,7 @@ export default function StudentPromotionPage() {
   };
 
   const handleSelectOnlyPassed = () => {
-    const passedIds = new Set(students.filter((s) => s.isPassed).map((s) => s.id));
+    const passedIds = new Set(students.filter((s) => s.hasMarks && s.isPassed).map((s) => s.id));
     setSelectedIds(passedIds);
   };
 
@@ -211,14 +220,17 @@ export default function StudentPromotionPage() {
       targetSectionIdParam = targetSecObj?.id || targetObj.sections[0]?.id;
     }
 
-    if (
-      !confirm(
-        `Confirm Bulk Promotion: Promote ${selectedIds.size} student(s) from "${sourceLabel}" to "${targetLabel}"?`
-      )
-    ) {
-      return;
-    }
+    setPendingPromotion({
+      sourceLabel,
+      targetLabel,
+      targetClassId: targetClassIdParam,
+      targetSectionId: targetSectionIdParam,
+      count: selectedIds.size,
+    });
+  };
 
+  const executeConfirmedPromotion = async () => {
+    if (!pendingPromotion) return;
     setPromoting(true);
     setActionMsg(null);
     try {
@@ -226,10 +238,11 @@ export default function StudentPromotionPage() {
         method: 'POST',
         body: JSON.stringify({
           studentIds: Array.from(selectedIds),
-          sourceClass: sourceLabel,
-          targetClass: targetLabel,
-          targetClassId: targetClassIdParam,
-          targetSectionId: targetSectionIdParam,
+          sourceClassId,
+          sourceClass: pendingPromotion.sourceLabel,
+          targetClass: pendingPromotion.targetLabel,
+          targetClassId: pendingPromotion.targetClassId,
+          targetSectionId: pendingPromotion.targetSectionId,
           targetAcademicYearId: targetAcademicYearId || undefined,
         }),
       });
@@ -238,12 +251,14 @@ export default function StudentPromotionPage() {
         type: 'success',
         text: `Success: ${res.message}`,
       });
+      setPendingPromotion(null);
 
       // Reload source class students
       loadClassStudents(sourceClassId, sourceSectionId);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Promotion failed';
+      const msg = err instanceof Error ? err.message : 'Unable to promote students. Please try again.';
       setActionMsg({ type: 'error', text: msg });
+      setPendingPromotion(null);
     } finally {
       setPromoting(false);
     }
@@ -295,7 +310,7 @@ export default function StudentPromotionPage() {
     {
       header: 'Academic Standing',
       cell: (row) => {
-        if (!row.hasMarks) return <SquareBadge status="ELIGIBLE" variant="info" />;
+        if (!row.hasMarks) return <SquareBadge status="REVIEW — NO MARKS" variant="info" />;
         return row.isPassed ? (
           <SquareBadge status="PASSED" variant="active" />
         ) : (
@@ -335,10 +350,11 @@ export default function StudentPromotionPage() {
 
           {actionMsg && (
             <div
+              role={actionMsg.type === 'error' ? 'alert' : 'status'}
               className={`p-3 text-xs border ${
                 actionMsg.type === 'success'
                   ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-600 text-emerald-900 dark:text-emerald-200'
-                  : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-200'
+                  : 'bg-red-50 dark:bg-red-950/80 border-red-600 text-red-800 dark:text-red-200'
               }`}
             >
               [{actionMsg.type.toUpperCase()}]: {actionMsg.text}
@@ -509,6 +525,23 @@ export default function StudentPromotionPage() {
             }
           />
         </div>
+        <ConfirmDialog
+          open={pendingPromotion !== null}
+          variant="warning"
+          loading={promoting}
+          title="Confirm Bulk Student Promotion?"
+          description={
+            pendingPromotion
+              ? `Promote ${pendingPromotion.count} selected student(s) from "${pendingPromotion.sourceLabel}" to "${pendingPromotion.targetLabel}"?`
+              : ''
+          }
+          consequence="This updates enrollment records for all selected students in a single batch."
+          confirmLabel={`Promote ${pendingPromotion?.count ?? 0} Student(s)`}
+          onCancel={() => {
+            if (!promoting) setPendingPromotion(null);
+          }}
+          onConfirm={executeConfirmedPromotion}
+        />
       </SquareLayout>
     );
   }
