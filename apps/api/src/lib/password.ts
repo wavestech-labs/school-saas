@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 
 /**
@@ -37,29 +38,15 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 async function derivePbkdf2Sha256(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle) {
-    throw new Error('WebCrypto subtle API is unavailable for password hashing.');
-  }
-  const encoder = new TextEncoder();
-  const keyMaterial = await subtle.importKey(
-    'raw',
-    encoder.encode(password),
-    'PBKDF2',
-    false,
-    ['deriveBits'],
-  );
-  const derived = await subtle.deriveBits(
-    {
-      name: 'PBKDF2',
-      salt: salt as BufferSource,
-      iterations,
-      hash: 'SHA-256',
-    },
-    keyMaterial,
-    DERIVED_BITS,
-  );
-  return new Uint8Array(derived);
+  return new Promise((resolve, reject) => {
+    crypto.pbkdf2(password, Buffer.from(salt), iterations, DERIVED_BYTES, 'sha256', (error, derived) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(derived);
+    });
+  });
 }
 
 export async function hashPassword(password: string): Promise<string> {
