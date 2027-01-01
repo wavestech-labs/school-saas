@@ -32,6 +32,7 @@ import { fetchWithAuth, setAuthToken, setActiveSchoolId, setActiveRole } from '@
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PricingCalculator } from '@/components/saas/PricingCalculator';
+import { SchoolEmailConfigCard } from '@/components/SchoolEmailConfigCard';
 
 interface School {
   id: string;
@@ -1884,6 +1885,12 @@ export default function SaasAdminDashboard() {
                   </ul>
                 )}
               </div>
+
+              {/* Per-School Email / SMTP */}
+              <SchoolEmailConfigCard
+                schoolId={selectedSchool.id}
+                schoolName={selectedSchool.name}
+              />
 
               {/* Suspend / Activate */}
               <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4 dark:border-rose-900 dark:bg-rose-950/30">

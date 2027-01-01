@@ -69,23 +69,64 @@ export async function buildApp(app = Fastify({
 
   app.setErrorHandler((error, request, reply) => {
     const normalizedError = error instanceof Error ? error : new Error(String(error));
+    const errorCode = typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : undefined;
     const candidateStatus = typeof error === 'object' && error !== null && 'statusCode' in error
       ? Number((error as { statusCode?: unknown }).statusCode)
       : 500;
-    const statusCode = candidateStatus >= 400 && candidateStatus < 600 ? candidateStatus : 500;
+    let statusCode = candidateStatus >= 400 && candidateStatus < 600 ? candidateStatus : 500;
+    let errorType = statusCode >= 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_FAILED';
+    let message = statusCode >= 500 ? 'An unexpected server error occurred.' : normalizedError.message;
+
+    if (statusCode >= 500) {
+      const lowerMessage = normalizedError.message.toLowerCase();
+      if (
+        errorCode === 'P1001'
+        || errorCode === 'P1002'
+        || errorCode === 'ENOTFOUND'
+        || errorCode === 'ECONNREFUSED'
+        || lowerMessage.includes("can't reach database server")
+        || lowerMessage.includes('databasenotreachable')
+      ) {
+        statusCode = 503;
+        errorType = 'DATABASE_UNAVAILABLE';
+        message = 'The database is temporarily unreachable. Please try again shortly.';
+      } else if (
+        errorCode === '42501'
+        || lowerMessage.includes('permission denied')
+      ) {
+        statusCode = 503;
+        errorType = 'DATABASE_CONFIGURATION_ERROR';
+        message = 'Database access is misconfigured on the server. Please contact support.';
+      } else if (errorCode === '28P01' || lowerMessage.includes('password authentication failed')) {
+        statusCode = 503;
+        errorType = 'DATABASE_CONFIGURATION_ERROR';
+        message = 'Database authentication failed on the server. Please contact support.';
+      } else if (errorCode === 'P2021' || errorCode === 'P2022') {
+        statusCode = 500;
+        errorType = 'DATABASE_SCHEMA_ERROR';
+        message = 'The database schema is out of sync with the application. Please contact support.';
+      }
+    }
+
     if (process.env.WAVESEDU_RUNTIME === 'cloudflare-workers') {
       console.error('WavesEdu API request failed', {
         errorName: normalizedError.name,
+        errorCode,
         route: request.routeOptions.url,
         method: request.method,
         statusCode,
       });
     } else {
-      request.log.error({ err: normalizedError, route: request.routeOptions.url, method: request.method }, 'Request failed');
+      request.log.error(
+        { err: normalizedError, errorCode, route: request.routeOptions.url, method: request.method, statusCode },
+        'Request failed',
+      );
     }
     return reply.status(statusCode).send({
-      error: statusCode >= 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_FAILED',
-      message: statusCode >= 500 ? 'An unexpected server error occurred.' : normalizedError.message,
+      error: errorType,
+      message,
     });
   });
 

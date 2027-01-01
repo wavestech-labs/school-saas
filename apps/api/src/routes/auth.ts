@@ -4,7 +4,7 @@ import { prisma } from '@school-saas/db';
 import { LoginRequestSchema, RefreshTokenRequestSchema, SchoolRole } from '@school-saas/contracts';
 import { authenticateToken } from '../plugins/auth.js';
 import { UserTokenPayload } from '../types.js';
-import { sendMailIfConfigured, isSmtpConfigured } from '../lib/mailer.js';
+import { sendMailForSchool, isSmtpConfigured } from '../lib/mailer.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 
 function isStrongPassword(password: string | undefined): password is string {
@@ -221,7 +221,27 @@ export async function authRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'Email is required.' });
     }
 
-    if (!isSmtpConfigured()) {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: {
+        memberships: {
+          where: { isActive: true },
+          select: { schoolId: true },
+          take: 1,
+        },
+      },
+    });
+    const primarySchoolId = user?.memberships[0]?.schoolId;
+    const schoolEmailEnabled = primarySchoolId
+      ? Boolean(
+          await prisma.schoolEmailConfig.findFirst({
+            where: { schoolId: primarySchoolId, enabled: true, notifyPasswordReset: true },
+            select: { id: true },
+          }),
+        )
+      : false;
+
+    if (!isSmtpConfigured() && !schoolEmailEnabled) {
       return reply.send({
         success: true,
         emailSent: false,
@@ -230,7 +250,6 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
     if (user && user.isActive) {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -243,12 +262,13 @@ export async function authRoutes(fastify: FastifyInstance) {
 
       const webBase = process.env.WEB_APP_URL || 'http://localhost:3000';
       const resetUrl = `${webBase}/reset-password?token=${rawToken}`;
-      const delivery = await sendMailIfConfigured({
+      const delivery = await sendMailForSchool(primarySchoolId, {
         to: user.email,
         subject: 'WavesEdu — Password Reset Link',
         text: `Reset your password using this link (valid for 30 minutes):\n${resetUrl}`,
+        event: 'password_reset',
       });
-      if (!delivery.sent) request.log.error({ code: 'RESET_EMAIL_DELIVERY_FAILED' }, 'Password reset delivery failed');
+      if (!delivery.sent) request.log.error({ code: 'RESET_EMAIL_DELIVERY_FAILED', reason: delivery.reason }, 'Password reset delivery failed');
     }
 
     return reply.send({

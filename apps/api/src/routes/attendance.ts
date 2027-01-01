@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { SchoolRole, BulkAttendanceRequestSchema } from '@school-saas/contracts';
 import { prisma, withTenantContext } from '@school-saas/db';
 import { authenticateToken, requireActiveSchool, requireSchoolRole } from '../plugins/auth.js';
+import { sendMailForSchool } from '../lib/mailer.js';
 
 class AttendanceConflictError extends Error {
   constructor() {
@@ -208,6 +209,38 @@ export async function attendanceRoutes(fastify: FastifyInstance) {
 
       if (result.invalidStudent) {
         return reply.status(400).send({ error: 'INVALID_STUDENT', message: 'Every student must belong to the active school.' });
+      }
+
+      // Best-effort absent alerts via school SMTP (respects school toggle, never fails attendance).
+      const absentStudentIds = records.filter((r) => r.status === 'ABSENT').map((r) => r.studentId);
+      if (absentStudentIds.length > 0) {
+        void (async () => {
+          try {
+            const links = await withTenantContext(schoolId, (tx) =>
+              tx.studentGuardian.findMany({
+                where: { schoolId, studentId: { in: absentStudentIds } },
+                select: {
+                  student: { select: { fullName: true } },
+                  guardian: { select: { email: true } },
+                },
+              }),
+            );
+            await Promise.allSettled(
+              links
+                .filter((l) => Boolean(l.guardian?.email?.includes('@')))
+                .map((l) =>
+                  sendMailForSchool(schoolId, {
+                    to: l.guardian!.email!.trim(),
+                    subject: `Attendance Alert — ${l.student.fullName} Marked Absent (${date})`,
+                    text: `Dear Parent,\n\n${l.student.fullName} was marked ABSENT on ${date}.\nPlease contact the school office if this was unexpected.\n`,
+                    event: 'absent_alert',
+                  }),
+                ),
+            );
+          } catch {
+            // Best-effort notification must never affect attendance response.
+          }
+        })();
       }
 
       return reply.status(200).send({

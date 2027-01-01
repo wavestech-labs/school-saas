@@ -1,0 +1,66 @@
+name: Ops Maintenance (Free Keep-Alive & Encrypted Backup)
+
+on:
+  schedule:
+    # Daily at 01:30 UTC (07:00 IST) — keeps Supabase Free active & checks API health.
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health-keepalive:
+    name: Production Readiness Keep-Alive
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check /api/health/ready
+        run: |
+          status=$(curl -sS -o /tmp/ready.json -w "%{http_code}" https://wavesedu.vercel.app/api/health/ready)
+          echo "HTTP status: $status"
+          cat /tmp/ready.json
+          echo ""
+          test "$status" -eq 200
+
+  encrypted-db-backup:
+    name: Encrypted PostgreSQL Backup
+    runs-on: ubuntu-latest
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check backup secrets
+        id: check
+        run: |
+          if [ -n "$BACKUP_DATABASE_URL" ] && [ -n "$BACKUP_PASSPHRASE" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping backup: add BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets to enable."
+          fi
+
+      - name: Install PostgreSQL client
+        if: steps.check.outputs.enabled == 'true'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: Dump and encrypt database
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          ts=$(date -u +%Y%m%dT%H%M%SZ)
+          out="wavesedu-backup-${ts}.sql.gz.enc"
+          pg_dump --no-owner --no-privileges "$BACKUP_DATABASE_URL" \
+            | gzip -9 \
+            | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:BACKUP_PASSPHRASE -out "$out"
+          sha256sum "$out" > "${out}.sha256"
+          echo "BACKUP_FILE=$out" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup artifact
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-db-backup-${{ github.run_id }}
+          path: |
+            ${{ env.BACKUP_FILE }}
+            ${{ env.BACKUP_FILE }}.sha256
+          retention-days: 30

@@ -2,7 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { SchoolRole, calculateSiblingConcession } from '@school-saas/contracts';
 import { prisma, withTenantContext } from '@school-saas/db';
 import { authenticateToken, requireActiveSchool, requireSchoolRole } from '../plugins/auth.js';
-import { sendMailIfConfigured } from '../lib/mailer.js';
+import { sendMailForSchool, sendMailIfConfigured } from '../lib/mailer.js';
 import crypto from 'node:crypto';
 import { hashPassword } from '../lib/password.js';
 
@@ -3312,8 +3312,8 @@ export async function schoolRoutes(fastify: FastifyInstance) {
 
         // Targeted parent receipt notifications (strictly to this student's linked guardians)
         const guardianLinks = await tx.studentGuardian.findMany({
-          where: { schoolId, studentId: invoice.studentId, guardianUserId: { not: null } },
-          select: { guardianUserId: true },
+          where: { schoolId, studentId: invoice.studentId },
+          select: { guardianUserId: true, guardian: { select: { email: true } } },
         });
         for (const g of guardianLinks) {
           if (g.guardianUserId) {
@@ -3331,7 +3331,16 @@ export async function schoolRoutes(fastify: FastifyInstance) {
           }
         }
 
+        const guardianEmails = Array.from(
+          new Set(
+            guardianLinks
+              .map((g) => g.guardian?.email?.trim())
+              .filter((e): e is string => Boolean(e && e.includes('@'))),
+          ),
+        );
+
         return {
+          guardianEmails,
           invoice: updatedInvoice,
           receipt: {
             paymentId: paymentRecord.id,
@@ -3348,7 +3357,33 @@ export async function schoolRoutes(fastify: FastifyInstance) {
         };
       });
 
-        return reply.send(result);
+        // Best-effort fee receipt email via school SMTP (never fails payment).
+        if ('guardianEmails' in result && result.guardianEmails.length > 0) {
+          const { receipt } = result;
+          void Promise.allSettled(
+            result.guardianEmails.map((to: string) =>
+              sendMailForSchool(schoolId, {
+                to,
+                subject: `Fee Receipt ${receipt.receiptNo} — ${receipt.studentName}`,
+                text: [
+                  `Dear Parent,`,
+                  ``,
+                  `We have received a fee payment for ${receipt.studentName} (${receipt.admissionNo}).`,
+                  `Receipt No: ${receipt.receiptNo}`,
+                  `Amount Paid: ₹${receipt.amountCollectedRupees}`,
+                  `Payment Mode: ${receipt.paymentMode}`,
+                  `Remaining Balance: ₹${receipt.remainingDuesRupees}`,
+                  `Date: ${receipt.collectedAt}`,
+                  ``,
+                  `Thank you.`,
+                ].join('\n'),
+                event: 'fee_receipt',
+              }),
+            ),
+          ).catch(() => {});
+        }
+
+        return reply.send({ invoice: result.invoice, receipt: result.receipt });
       } catch (err: unknown) {
         if (err instanceof FeePaymentConflictError) {
           const message = err.message;

@@ -6,10 +6,15 @@ import {
   ArrowRight,
   Briefcase,
   CalendarCheck,
+  ClipboardList,
   GraduationCap,
+  IdCard,
   IndianRupee,
+  MessageCircle,
   Network,
+  Receipt,
   ScrollText,
+  Settings,
   ShieldCheck,
   TrendingUp,
   Upload,
@@ -153,6 +158,14 @@ export default function AdminDashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => router.push('/finance/cashier')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-500"
+            >
+              <IndianRupee className="h-3.5 w-3.5" />
+              Collect Fee
+            </button>
             <button
               type="button"
               onClick={() => router.push('/teacher/attendance')}
@@ -469,12 +482,21 @@ export default function AdminDashboardPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {[
-                { label: 'Bulk Import', href: '/admin/students/import', icon: <Upload className="h-5 w-5 text-emerald-600 dark:text-emerald-400" /> },
-                { label: 'Promotion', href: '/admin/students/promote', icon: <TrendingUp className="h-5 w-5 text-blue-600 dark:text-blue-400" /> },
-                { label: 'Faculty Map', href: '/admin/staff/mapping', icon: <Network className="h-5 w-5 text-purple-600 dark:text-purple-400" /> },
-                { label: 'Audit Ledger', href: '/admin/audit', icon: <ScrollText className="h-5 w-5 text-amber-600 dark:text-amber-400" /> },
+                { label: 'Collect Fee', href: '/finance/cashier', icon: <IndianRupee className="h-5 w-5 text-amber-600 dark:text-amber-400" /> },
+                { label: 'Fee Setup', href: '/finance/structures', icon: <Receipt className="h-5 w-5 text-orange-600 dark:text-orange-400" /> },
+                { label: 'Attendance', href: '/teacher/attendance', icon: <CalendarCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" /> },
+                { label: 'Exam Marks', href: '/teacher/marks', icon: <ClipboardList className="h-5 w-5 text-indigo-600 dark:text-indigo-400" /> },
+                { label: 'Homework WA', href: '/teacher/homework', icon: <MessageCircle className="h-5 w-5 text-green-600 dark:text-green-400" /> },
+                { label: 'Students', href: '/admin/students', icon: <Users className="h-5 w-5 text-blue-600 dark:text-blue-400" /> },
+                { label: 'Bulk Import', href: '/admin/students/import', icon: <Upload className="h-5 w-5 text-teal-600 dark:text-teal-400" /> },
+                { label: 'ID Cards', href: '/admin/id-cards', icon: <IdCard className="h-5 w-5 text-cyan-600 dark:text-cyan-400" /> },
+                { label: 'Promotion', href: '/admin/students/promote', icon: <TrendingUp className="h-5 w-5 text-sky-600 dark:text-sky-400" /> },
+                { label: 'Staff Roster', href: '/admin/staff', icon: <Briefcase className="h-5 w-5 text-purple-600 dark:text-purple-400" /> },
+                { label: 'Faculty Map', href: '/admin/staff/mapping', icon: <Network className="h-5 w-5 text-violet-600 dark:text-violet-400" /> },
+                { label: 'Audit Ledger', href: '/admin/audit', icon: <ScrollText className="h-5 w-5 text-slate-600 dark:text-slate-400" /> },
+                { label: 'School Profile', href: '/admin/school-profile', icon: <Settings className="h-5 w-5 text-rose-600 dark:text-rose-400" /> },
               ].map((action) => (
                 <button
                   key={action.href}

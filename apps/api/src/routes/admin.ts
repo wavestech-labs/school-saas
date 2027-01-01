@@ -4,6 +4,8 @@ import { SchoolRole } from '@school-saas/contracts';
 import { authenticateToken, requireSaasAdmin } from '../plugins/auth.js';
 import crypto from 'node:crypto';
 import { hashPassword } from '../lib/password.js';
+import { encryptSecret, isEmailConfigEncryptionReady } from '../lib/secret-box.js';
+import { sendMailForSchool } from '../lib/mailer.js';
 import { schoolDomainSuggestions, schoolRouteForSlug, validateSchoolDomainSlug } from '../lib/school-routing.js';
 
 export async function adminRoutes(fastify: FastifyInstance) {
@@ -566,5 +568,184 @@ export async function adminRoutes(fastify: FastifyInstance) {
     if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
 
     return reply.send({ school });
+  });
+
+  // GET /v1/admin/schools/:id/email-config (never returns smtpPass)
+  fastify.get('/schools/:id/email-config', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!schoolIdPattern.test(id)) {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
+    }
+    const school = await prisma.school.findUnique({ where: { id }, select: { id: true, name: true, email: true } });
+    if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
+
+    const config = await prisma.schoolEmailConfig.findUnique({ where: { schoolId: id } });
+    return reply.send({
+      encryptionReady: isEmailConfigEncryptionReady(),
+      config: config
+        ? {
+            enabled: config.enabled,
+            smtpHost: config.smtpHost,
+            smtpPort: config.smtpPort,
+            smtpUser: config.smtpUser,
+            hasPassword: Boolean(config.smtpPassEncrypted),
+            fromName: config.fromName,
+            fromEmail: config.fromEmail,
+            replyToEmail: config.replyToEmail,
+            notifyPasswordReset: config.notifyPasswordReset,
+            notifyFeeReceipt: config.notifyFeeReceipt,
+            notifyAbsentAlert: config.notifyAbsentAlert,
+            lastTestedAt: config.lastTestedAt,
+            lastTestStatus: config.lastTestStatus,
+          }
+        : null,
+      school: { id: school.id, name: school.name, email: school.email },
+    });
+  });
+
+  // PUT /v1/admin/schools/:id/email-config
+  fastify.put('/schools/:id/email-config', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!schoolIdPattern.test(id)) {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
+    }
+    if (!isEmailConfigEncryptionReady()) {
+      return reply.status(503).send({
+        error: 'ENCRYPTION_KEY_MISSING',
+        message: 'EMAIL_CONFIG_ENCRYPTION_KEY is not configured on the server.',
+      });
+    }
+
+    const school = await prisma.school.findUnique({ where: { id }, select: { id: true, name: true } });
+    if (!school) return reply.status(404).send({ error: 'SCHOOL_NOT_FOUND', message: 'School does not exist.' });
+
+    const body = (request.body || {}) as {
+      enabled?: boolean;
+      smtpHost?: string;
+      smtpPort?: number;
+      smtpUser?: string;
+      smtpPass?: string;
+      fromName?: string;
+      fromEmail?: string;
+      replyToEmail?: string | null;
+      notifyPasswordReset?: boolean;
+      notifyFeeReceipt?: boolean;
+      notifyAbsentAlert?: boolean;
+    };
+
+    const smtpHost = body.smtpHost?.trim();
+    const smtpUser = body.smtpUser?.trim();
+    const fromEmail = body.fromEmail?.trim();
+    const fromName = (body.fromName?.trim() || school.name).slice(0, 120);
+    const smtpPort = Number(body.smtpPort ?? 587);
+
+    if (!smtpHost || !smtpUser || !fromEmail) {
+      return reply.status(400).send({
+        error: 'VALIDATION_ERROR',
+        message: 'SMTP host, username, and From email are required.',
+      });
+    }
+    if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+      return reply.status(400).send({
+        error: 'VALIDATION_ERROR',
+        message: 'SMTP port must be between 1 and 65535.',
+      });
+    }
+
+    const existing = await prisma.schoolEmailConfig.findUnique({ where: { schoolId: id } });
+    const rawPass = body.smtpPass?.trim();
+    if (!existing && !rawPass) {
+      return reply.status(400).send({
+        error: 'VALIDATION_ERROR',
+        message: 'SMTP password / App Password is required for initial setup.',
+      });
+    }
+
+    const smtpPassEncrypted = rawPass ? encryptSecret(rawPass) : existing!.smtpPassEncrypted;
+    const saved = await prisma.schoolEmailConfig.upsert({
+      where: { schoolId: id },
+      create: {
+        schoolId: id,
+        enabled: Boolean(body.enabled),
+        smtpHost,
+        smtpPort,
+        smtpUser,
+        smtpPassEncrypted,
+        fromName,
+        fromEmail,
+        replyToEmail: body.replyToEmail?.trim() || null,
+        notifyPasswordReset: body.notifyPasswordReset ?? true,
+        notifyFeeReceipt: body.notifyFeeReceipt ?? true,
+        notifyAbsentAlert: body.notifyAbsentAlert ?? false,
+      },
+      update: {
+        enabled: Boolean(body.enabled),
+        smtpHost,
+        smtpPort,
+        smtpUser,
+        smtpPassEncrypted,
+        fromName,
+        fromEmail,
+        replyToEmail: body.replyToEmail?.trim() || null,
+        notifyPasswordReset: body.notifyPasswordReset ?? true,
+        notifyFeeReceipt: body.notifyFeeReceipt ?? true,
+        notifyAbsentAlert: body.notifyAbsentAlert ?? false,
+      },
+    });
+
+    return reply.send({
+      config: {
+        enabled: saved.enabled,
+        smtpHost: saved.smtpHost,
+        smtpPort: saved.smtpPort,
+        smtpUser: saved.smtpUser,
+        hasPassword: true,
+        fromName: saved.fromName,
+        fromEmail: saved.fromEmail,
+        replyToEmail: saved.replyToEmail,
+        notifyPasswordReset: saved.notifyPasswordReset,
+        notifyFeeReceipt: saved.notifyFeeReceipt,
+        notifyAbsentAlert: saved.notifyAbsentAlert,
+        lastTestedAt: saved.lastTestedAt,
+        lastTestStatus: saved.lastTestStatus,
+      },
+    });
+  });
+
+  // POST /v1/admin/schools/:id/email-config/test
+  fastify.post('/schools/:id/email-config/test', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { to } = (request.body || {}) as { to?: string };
+    if (!schoolIdPattern.test(id)) {
+      return reply.status(400).send({ error: 'INVALID_SCHOOL_ID', message: 'School ID is invalid.' });
+    }
+    const targetEmail = to?.trim();
+    if (!targetEmail || !targetEmail.includes('@')) {
+      return reply.status(400).send({ error: 'VALIDATION_ERROR', message: 'Enter a valid test recipient email.' });
+    }
+
+    const result = await sendMailForSchool(id, {
+      to: targetEmail,
+      subject: 'WavesEdu — Test Email Configuration',
+      text: 'This is a test email confirming your school SMTP configuration is working in WavesEdu.',
+      event: 'general',
+    });
+
+    await prisma.schoolEmailConfig.updateMany({
+      where: { schoolId: id },
+      data: {
+        lastTestedAt: new Date(),
+        lastTestStatus: result.sent ? 'SUCCESS' : `FAILED: ${result.reason || 'Unknown error'}`.slice(0, 200),
+      },
+    });
+
+    if (!result.sent) {
+      return reply.status(502).send({
+        error: 'EMAIL_TEST_FAILED',
+        message: result.reason || 'Failed to send test email.',
+      });
+    }
+
+    return reply.send({ sent: true, source: result.source });
   });
 }

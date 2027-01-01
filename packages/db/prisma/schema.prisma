@@ -78,6 +78,7 @@ model School {
   feePayments          FeePayment[]
   notifications        Notification[]
   domains              SchoolDomain[]
+  emailConfig          SchoolEmailConfig?
 
   @@map("schools")
 }
@@ -842,4 +843,28 @@ model Notification {
   @@index([schoolId, isRead, createdAt])
   @@index([schoolId, recipientUserId])
   @@map("notifications")
+}
+
+model SchoolEmailConfig {
+  id                  String    @id @default(uuid()) @db.Uuid
+  schoolId            String    @unique @map("school_id") @db.Uuid
+  enabled             Boolean   @default(false)
+  smtpHost            String    @map("smtp_host")
+  smtpPort            Int       @default(587) @map("smtp_port")
+  smtpUser            String    @map("smtp_user")
+  smtpPassEncrypted   String    @map("smtp_pass_encrypted")
+  fromName            String    @map("from_name")
+  fromEmail           String    @map("from_email")
+  replyToEmail        String?   @map("reply_to_email")
+  notifyPasswordReset Boolean   @default(true) @map("notify_password_reset")
+  notifyFeeReceipt    Boolean   @default(true) @map("notify_fee_receipt")
+  notifyAbsentAlert   Boolean   @default(false) @map("notify_absent_alert")
+  lastTestedAt        DateTime? @map("last_tested_at") @db.Timestamptz(3)
+  lastTestStatus      String?   @map("last_test_status")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@map("school_email_configs")
 }
