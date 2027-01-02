@@ -250,8 +250,8 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* ABOVE-THE-FOLD PRIMARY WORKSPACE: Main Content (KPIs + Quick Actions) + Right Notifications Side Window */}
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_350px]">
+        {/* ABOVE-THE-FOLD PRIMARY WORKSPACE: Main Content (KPIs + Quick Actions) + Self-Scrolling Right Notifications Side Window */}
+        <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_350px]">
           {/* Left Main Column */}
           <div className="min-w-0 space-y-4">
             {/* 4 Compact Real Metric KPI Cards */}
@@ -386,104 +386,106 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* Right Side Window: Notifications & Pending Tasks (Always Visible Above the Fold on Desktop) */}
-          <aside
-            id="page-notification-card"
-            aria-label="Notifications and Pending Tasks"
-            className="flex flex-col rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:sticky xl:top-0 xl:max-h-[calc(100vh-140px)]"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5 dark:border-slate-800">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                  <BellSvg className="h-4 w-4" />
+          {/* Right Side Window: Self-Scrolling Notifications & Pending Tasks (Matches Left Column Height on Desktop) */}
+          <div className="relative min-h-[340px] xl:min-h-0">
+            <aside
+              id="page-notification-card"
+              aria-label="Notifications and Pending Tasks"
+              className="flex h-full max-h-[420px] flex-col rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:absolute xl:inset-0 xl:max-h-none"
+            >
+              <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5 dark:border-slate-800">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                    <BellSvg className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="ms-card-heading truncate text-slate-900 dark:text-white">
+                      Notifications & Tasks
+                    </h3>
+                    <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                      {pendingTasks.length} pending · {unreadCount} unread
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h3 className="ms-card-heading truncate text-slate-900 dark:text-white">
-                    Notifications & Tasks
-                  </h3>
-                  <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                    {pendingTasks.length} pending · {unreadCount} unread
-                  </p>
-                </div>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setNotifError(null);
+                      try {
+                        await fetchWithAuth('/v1/school/notifications/read-all', { method: 'POST', body: '{}' });
+                        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+                      } catch (err) {
+                        setNotifError(err instanceof Error ? err.message : 'Unable to mark notifications as read.');
+                      }
+                    }}
+                    className="shrink-0 text-[12px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                  >
+                    Mark read
+                  </button>
+                )}
               </div>
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setNotifError(null);
-                    try {
-                      await fetchWithAuth('/v1/school/notifications/read-all', { method: 'POST', body: '{}' });
-                      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-                    } catch (err) {
-                      setNotifError(err instanceof Error ? err.message : 'Unable to mark notifications as read.');
-                    }
-                  }}
-                  className="shrink-0 text-[12px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
-                >
-                  Mark read
-                </button>
+
+              {notifError && (
+                <div role="alert" className="mx-4 mt-3 shrink-0 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  {notifError}
+                </div>
               )}
-            </div>
 
-            {notifError && (
-              <div role="alert" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                {notifError}
-              </div>
-            )}
-
-            <div className="flex-1 space-y-2.5 overflow-y-auto p-4 custom-scrollbar max-h-[380px] xl:max-h-none">
-              {pendingTasks.length > 0 || notifications.length > 0 ? (
-                <>
-                  {pendingTasks.map((task) => (
-                    <div
-                      key={task.id}
-                      className="space-y-2 rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 dark:border-amber-800/60 dark:bg-amber-950/30"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-semibold text-slate-900 dark:text-white leading-snug">{task.title}</div>
-                        <div className="mt-0.5 text-[12px] text-slate-600 dark:text-slate-400 leading-snug">{task.message}</div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => router.push(task.actionHref)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[12px] font-semibold text-white transition hover:bg-amber-500"
+              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4 custom-scrollbar">
+                {pendingTasks.length > 0 || notifications.length > 0 ? (
+                  <>
+                    {pendingTasks.map((task) => (
+                      <div
+                        key={task.id}
+                        className="space-y-2 rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 dark:border-amber-800/60 dark:bg-amber-950/30"
                       >
-                        Resolve <ArrowRight className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                  {notifications.map((n) => (
-                    <div
-                      key={n.id}
-                      className={`space-y-1.5 rounded-xl border p-3 ${
-                        n.isRead
-                          ? 'border-slate-200/70 bg-slate-50/50 opacity-80 dark:border-slate-800 dark:bg-slate-800/30'
-                          : 'border-blue-200 bg-blue-50/40 dark:border-blue-800 dark:bg-blue-950/30'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-semibold text-slate-900 dark:text-white leading-snug">{n.title}</div>
-                        <div className="mt-0.5 text-[12px] text-slate-600 dark:text-slate-400 leading-snug">{n.message}</div>
-                      </div>
-                      {n.actionHref && (
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold text-slate-900 dark:text-white leading-snug">{task.title}</div>
+                          <div className="mt-0.5 text-[12px] text-slate-600 dark:text-slate-400 leading-snug">{task.message}</div>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => router.push(n.actionHref!)}
-                          className="text-[12px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                          onClick={() => router.push(task.actionHref)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[12px] font-semibold text-white transition hover:bg-amber-500"
                         >
-                          Open →
+                          Resolve <ArrowRight className="h-3 w-3" />
                         </button>
-                      )}
-                    </div>
-                  ))}
-                </>
-              ) : (
-                <div className="py-6 text-center text-[13px] text-slate-500 dark:text-slate-400">
-                  All caught up — no pending tasks or unread notifications.
-                </div>
-              )}
-            </div>
-          </aside>
+                      </div>
+                    ))}
+                    {notifications.map((n) => (
+                      <div
+                        key={n.id}
+                        className={`space-y-1.5 rounded-xl border p-3 ${
+                          n.isRead
+                            ? 'border-slate-200/70 bg-slate-50/50 opacity-80 dark:border-slate-800 dark:bg-slate-800/30'
+                            : 'border-blue-200 bg-blue-50/40 dark:border-blue-800 dark:bg-blue-950/30'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold text-slate-900 dark:text-white leading-snug">{n.title}</div>
+                          <div className="mt-0.5 text-[12px] text-slate-600 dark:text-slate-400 leading-snug">{n.message}</div>
+                        </div>
+                        {n.actionHref && (
+                          <button
+                            type="button"
+                            onClick={() => router.push(n.actionHref!)}
+                            className="text-[12px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                          >
+                            Open →
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                ) : (
+                  <div className="py-6 text-center text-[13px] text-slate-500 dark:text-slate-400">
+                    All caught up — no pending tasks or unread notifications.
+                  </div>
+                )}
+              </div>
+            </aside>
+          </div>
         </div>
 
         {/* BELOW THE FOLD: Guided Setup Wizard (only while incomplete) */}
