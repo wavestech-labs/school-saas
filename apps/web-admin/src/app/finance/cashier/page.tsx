@@ -7,6 +7,7 @@ import { SquareLayout } from '@/components/ui/SquareLayout';
 import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareCard, SquareButton, SquareInput, SquareSelect, SquareBadge } from '@/components/ui/SquarePrimitives';
 import { SchoolPrintHeader } from '@/components/ui/SchoolPrintHeader';
+import { buildFeeReminderMessage, buildWhatsAppShareUrl } from '@/lib/whatsapp';
 
 interface StudentLookup {
   id: string;
@@ -526,16 +527,33 @@ export default function CashierFeeCounterPage() {
                               <SquareBadge status={inv.status} variant="pending" />
                             </td>
                             <td className="py-2 text-right">
-                              <SquareButton
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setAdmissionNo(inv.student.admissionNo);
-                                  lookupStudent(inv.student.admissionNo, false);
-                                }}
-                              >
-                                Collect →
-                              </SquareButton>
+                              <div className="inline-flex items-center gap-1.5">
+                                <a
+                                  href={buildWhatsAppShareUrl(
+                                    buildFeeReminderMessage({
+                                      schoolName: session?.schoolName,
+                                      studentName: inv.student.fullName,
+                                      dueAmountRupees: inv.balanceRupees,
+                                      dueDate: inv.dueDate,
+                                    }),
+                                  )}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                >
+                                  WA Remind
+                                </a>
+                                <SquareButton
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    setAdmissionNo(inv.student.admissionNo);
+                                    lookupStudent(inv.student.admissionNo, false);
+                                  }}
+                                >
+                                  Collect →
+                                </SquareButton>
+                              </div>
                             </td>
                           </tr>
                         ))}

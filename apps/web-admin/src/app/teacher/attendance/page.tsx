@@ -6,6 +6,7 @@ import { fetchWithAuth, clearClientSession, getActiveRole, setActiveSchoolId } f
 import { SquareLayout } from '@/components/ui/SquareLayout';
 import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareCard, SquareButton, SquareSelect, SquareBadge } from '@/components/ui/SquarePrimitives';
+import { buildAbsenceMessage, buildWhatsAppShareUrl } from '@/lib/whatsapp';
 
 interface StudentItem {
   id: string;
@@ -382,6 +383,23 @@ export default function TeacherAttendancePage() {
                         Half
                       </button>
                     </div>
+                    {currentStatus === 'ABSENT' && (
+                      <a
+                        href={buildWhatsAppShareUrl(
+                          buildAbsenceMessage({
+                            schoolName: session?.schoolName,
+                            studentName: student.fullName,
+                            date: selectedDate,
+                            className: student.classSection,
+                          }),
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1.5 inline-flex w-full items-center justify-center rounded-md border border-emerald-300 bg-emerald-50 py-1 text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                      >
+                        Notify Parent on WhatsApp
+                      </a>
+                    )}
                   </div>
                 );
               })}

@@ -79,6 +79,8 @@ model School {
   notifications        Notification[]
   domains              SchoolDomain[]
   emailConfig          SchoolEmailConfig?
+  homeworkItems        Homework[]
+  notices              SchoolNotice[]
 
   @@map("schools")
 }
@@ -867,4 +869,42 @@ model SchoolEmailConfig {
   school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
 
   @@map("school_email_configs")
+}
+
+model Homework {
+  id           String    @id @default(uuid()) @db.Uuid
+  schoolId     String    @map("school_id") @db.Uuid
+  className    String    @map("class_name")
+  subject      String
+  title        String
+  details      String?
+  assignedDate DateTime  @map("assigned_date") @db.Date
+  dueDate      DateTime? @map("due_date") @db.Date
+  createdById  String?   @map("created_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, assignedDate])
+  @@map("homework_items")
+}
+
+model SchoolNotice {
+  id          String    @id @default(uuid()) @db.Uuid
+  schoolId    String    @map("school_id") @db.Uuid
+  title       String
+  body        String
+  audience    String    @default("ALL") // ALL, PARENTS, STAFF
+  priority    String    @default("NORMAL") // HIGH, NORMAL, LOW
+  publishedAt DateTime  @default(now()) @map("published_at") @db.Timestamptz(3)
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz(3)
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, publishedAt])
+  @@map("school_notices")
 }

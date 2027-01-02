@@ -78,8 +78,8 @@ export function configureRuntimeDatabase(connectionString: string) {
 const TENANT_MODELS = new Set([
   'academicYear', 'attendanceRecord', 'auditLog', 'classSection', 'classSubject',
   'examAssessment', 'examTerm', 'feeHead', 'feeInvoiceItem', 'feeInvoice',
-  'feePayment', 'feeStructure', 'guardian', 'notification', 'role', 'schoolCampus',
-  'schoolClass', 'studentEnrollment', 'studentGuardian', 'studentMark',
+  'feePayment', 'feeStructure', 'guardian', 'homework', 'notification', 'role', 'schoolCampus',
+  'schoolClass', 'schoolNotice', 'studentEnrollment', 'studentGuardian', 'studentMark',
   'studentPromotion', 'student', 'subject', 'transferCertificate', 'userRole',
 ]);
 

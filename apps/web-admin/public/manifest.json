@@ -1,0 +1,21 @@
+{
+  "name": "WavesEdu — School Management",
+  "short_name": "WavesEdu",
+  "description": "Multi-tenant school management SaaS by Waves Technology.",
+  "start_url": "/login",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/wavesedu-logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/wavesedu-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

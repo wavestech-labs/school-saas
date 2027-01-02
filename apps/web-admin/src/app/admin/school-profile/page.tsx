@@ -6,6 +6,7 @@ import { fetchWithAuth, clearClientSession, getActiveRole, setActiveSchoolId } f
 import { SquareLayout } from '@/components/ui/SquareLayout';
 import { UserSession } from '@/components/ui/SquareHeader';
 import { SquareCard, SquareButton, SquareInput, SquareSelect } from '@/components/ui/SquarePrimitives';
+import { SchoolEmailConfigCard } from '@/components/SchoolEmailConfigCard';
 
 interface SchoolProfileData {
   id: string;
@@ -391,6 +392,14 @@ export default function SchoolProfilePage() {
               </div>
             </div>
           </div>
+        )}
+
+        {session?.schoolId && session.isSaasAdmin && (
+          <SchoolEmailConfigCard
+            schoolId={session.schoolId}
+            schoolName={form.name || session.schoolName}
+            defaultEmail={form.email || null}
+          />
         )}
       </div>
     </SquareLayout>

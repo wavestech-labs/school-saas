@@ -12,6 +12,7 @@ import { parentRoutes } from './routes/parent.js';
 import { academicRoutes } from './routes/academics.js';
 import { schoolRoutes } from './routes/school.js';
 import { profileRoutes } from './routes/profile.js';
+import { communityRoutes } from './routes/community.js';
 
 dotenv.config();
 
@@ -172,6 +173,7 @@ export async function buildApp(app = Fastify({
   app.register(parentRoutes, { prefix: '/v1/parent' });
   app.register(academicRoutes, { prefix: '/v1/academics' });
   app.register(schoolRoutes, { prefix: '/v1/school' });
+  app.register(communityRoutes, { prefix: '/v1/school' });
   app.register(profileRoutes, { prefix: '/v1/profile' });
 
   // Await the full registration graph once. Registering and awaiting every

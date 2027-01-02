@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   description: 'School management platform by Waves Technology.',
   applicationName: 'WavesEdu',
   publisher: 'Waves Technology',
+  manifest: '/manifest.json',
   icons: { icon: '/wavesedu-logo.png', apple: '/wavesedu-logo.png' },
 };
 
