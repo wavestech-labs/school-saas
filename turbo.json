@@ -5,7 +5,8 @@
     "JWT_SECRET",
     "APP_DATABASE_URL",
     "WEB_APP_URL",
-    "CORS_ORIGINS"
+    "CORS_ORIGINS",
+    "EMAIL_CONFIG_ENCRYPTION_KEY"
   ],
   "tasks": {
     "build": {
