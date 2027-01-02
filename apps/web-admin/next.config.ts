@@ -61,7 +61,7 @@ const nextConfig: NextConfig = {
       : "'self' 'unsafe-inline' 'unsafe-eval'";
     const connectSources = isProduction
       ? "'self'"
-      : `'self' ${localApiOrigin}`;
+      : Array.from(new Set(["'self'", "http://127.0.0.1:4000", "http://localhost:4000", localApiOrigin])).join(" ");
     const contentSecurityPolicy = [
       "default-src 'self'",
       `script-src ${scriptSources}`,

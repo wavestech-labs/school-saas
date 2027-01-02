@@ -56,7 +56,7 @@ async function runRealBrowserQa() {
     await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
 
     // Match the WavesEdu-branded login form shipped in the current client.
-    await page.getByText('User Identity / Official Email').waitFor({ timeout: 10000 });
+    await page.getByText('Official Email Address').waitFor({ timeout: 10000 });
     await page.getByRole('button', { name: 'Sign in' }).waitFor();
     console.log('  ✓ Clean login gateway loaded with zero demo buttons.');
 
