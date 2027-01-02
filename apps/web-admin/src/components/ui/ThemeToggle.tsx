@@ -13,10 +13,10 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       id="theme-toggle-btn"
       aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
       title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} theme`}
-      className={`relative inline-flex items-center justify-between w-14 h-7 px-1 rounded-none border transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer select-none ${
+      className={`relative inline-flex items-center justify-between w-14 h-8 px-1 rounded-full border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer select-none ${
         theme === 'light'
-          ? 'bg-slate-100 border-slate-300 hover:border-slate-400 text-slate-700'
-          : 'bg-slate-900 border-slate-700 hover:border-slate-600 text-slate-800 dark:text-slate-200'
+          ? 'bg-slate-100 border-slate-200 hover:border-slate-300 text-slate-700'
+          : 'bg-slate-800 border-slate-700 hover:border-slate-600 text-slate-200'
       } ${className}`}
     >
       {/* Background Icons */}
@@ -60,16 +60,17 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
         </svg>
       </span>
 
-      {/* Sliding Square Thumb */}
+      {/* Sliding Thumb */}
       <span
-        className={`absolute top-[2px] bottom-[2px] w-6 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 shadow-sm flex items-center justify-center transition-transform duration-200 ${
+        aria-hidden="true"
+        className={`absolute top-[3px] bottom-[3px] w-6 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 shadow-sm flex items-center justify-center transition-transform duration-200 ${
           theme === 'dark' ? 'translate-x-6' : 'translate-x-0'
         }`}
       >
         {theme === 'light' ? (
-          <span className="w-1.5 h-1.5 bg-amber-500 rounded-none"></span>
+          <span className="w-1.5 h-1.5 bg-amber-500 rounded-full"></span>
         ) : (
-          <span className="w-1.5 h-1.5 bg-blue-400 rounded-none"></span>
+          <span className="w-1.5 h-1.5 bg-blue-400 rounded-full"></span>
         )}
       </span>
     </button>

@@ -121,7 +121,7 @@ export function IdCardTemplate({
           <img
             src={person.photoUrl}
             alt={person.fullName}
-            className="w-20 h-20 rounded-2xl object-cover border-2 border-slate-200 shadow-xs"
+            className="w-20 h-20 rounded-2xl object-cover border-2 border-slate-200 shadow-sm"
           />
         ) : (
           <div className="w-20 h-20 rounded-2xl bg-slate-100 border-2 border-slate-200 flex items-center justify-center text-xl font-extrabold text-slate-500">

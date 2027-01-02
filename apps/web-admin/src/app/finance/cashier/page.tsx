@@ -75,8 +75,8 @@ export default function CashierFeeCounterPage() {
     try {
       const res = await fetchWithAuth<{ invoices: typeof schoolInvoices }>('/v1/school/invoices?limit=100');
       setSchoolInvoices(res.invoices || []);
-    } catch {
-      // ignore background list failure
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load school invoices.');
     }
   };
 

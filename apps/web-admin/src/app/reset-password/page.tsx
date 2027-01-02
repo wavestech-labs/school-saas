@@ -63,10 +63,11 @@ function ResetPasswordContent() {
 
         {msg && (
           <div
+            role={msg.type === 'error' ? 'alert' : 'status'}
             className={`p-3 rounded-xl text-xs font-medium border ${
               msg.type === 'success'
-                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 text-emerald-800 dark:text-emerald-200'
-                : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 text-rose-800 dark:text-rose-200'
+                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
             }`}
           >
             {msg.text}
@@ -74,21 +75,30 @@ function ResetPasswordContent() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <SquareInput
-            label="New Password (min 8 chars)"
-            type="password"
-            required
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="••••••••••••"
-          />
+          <div>
+            <SquareInput
+              label="New Password (min 12 characters)"
+              type="password"
+              required
+              minLength={12}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Enter at least 12 characters"
+            />
+            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Must include uppercase, lowercase, a number, and a symbol.
+            </p>
+          </div>
           <SquareInput
             label="Confirm New Password"
             type="password"
             required
+            minLength={12}
+            autoComplete="new-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="••••••••••••"
+            placeholder="Re-enter your new password"
           />
           <SquareButton type="submit" variant="primary" size="md" className="w-full" disabled={loading}>
             {loading ? 'Updating Password...' : 'Reset Password'}

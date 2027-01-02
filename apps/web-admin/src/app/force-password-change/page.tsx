@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { clearClientSession, fetchWithAuth } from '@/lib/api';
+import { SquareButton, SquareInput, SquareBadge } from '@/components/ui/SquarePrimitives';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 function meetsPasswordPolicy(value: string) {
   return value.length >= 12 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value);
@@ -43,15 +45,74 @@ export default function ForcePasswordChangePage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 p-4 text-slate-100">
-      <form onSubmit={submit} className="w-full max-w-md space-y-4 border border-slate-700 bg-slate-900 p-7">
-        <h1 className="text-xl font-bold">Change your temporary password</h1>
-        <p className="text-sm text-slate-400">Set a personal password before opening school records.</p>
-        {error && <p role="alert" className="border border-red-800 bg-red-950 p-3 text-sm text-red-200">{error}</p>}
-        <label className="block text-sm">Current password<input required type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} className="mt-1 w-full border border-slate-700 bg-slate-950 p-2" /></label>
-        <label className="block text-sm">New password<input required type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="mt-1 w-full border border-slate-700 bg-slate-950 p-2" /></label>
-        <label className="block text-sm">Confirm new password<input required type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mt-1 w-full border border-slate-700 bg-slate-950 p-2" /></label>
-        <button disabled={submitting} className="w-full bg-blue-600 p-2.5 font-semibold disabled:opacity-50">{submitting ? 'Updating…' : 'Update password'}</button>
+    <main className="relative flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-100 p-4 font-sans text-slate-900 transition-colors dark:from-slate-950 dark:via-[#091124] dark:to-slate-950 dark:text-slate-100">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
+      </div>
+      <form
+        onSubmit={submit}
+        className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-7"
+      >
+        <div className="flex items-center justify-between border-b border-slate-200/80 pb-4 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <img src="/wavesedu-logo.png" alt="WavesEdu" className="h-9 w-9 rounded-xl shadow-sm" />
+            <div>
+              <h1 className="text-sm font-bold text-slate-900 dark:text-white">Change temporary password</h1>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Set a personal password to continue</p>
+            </div>
+          </div>
+          <SquareBadge status="Required" variant="warning" />
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
+          >
+            {error}
+          </div>
+        )}
+
+        <div className="space-y-4">
+          <SquareInput
+            label="Current temporary password"
+            required
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(event) => setCurrentPassword(event.target.value)}
+            placeholder="Enter temporary password"
+          />
+          <div>
+            <SquareInput
+              label="New password (min 12 characters)"
+              required
+              minLength={12}
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              placeholder="Enter at least 12 characters"
+            />
+            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Must include uppercase, lowercase, a number, and a symbol.
+            </p>
+          </div>
+          <SquareInput
+            label="Confirm new password"
+            required
+            minLength={12}
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            placeholder="Re-enter your new password"
+          />
+        </div>
+
+        <SquareButton type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
+          {submitting ? 'Updating…' : 'Update password'}
+        </SquareButton>
       </form>
     </main>
   );

@@ -10,6 +10,7 @@ import {
   setCurrentUser,
 } from '@/lib/api';
 import { SquareButton, SquareInput, SquareBadge } from '@/components/ui/SquarePrimitives';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -105,18 +106,25 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-slate-50 dark:bg-slate-950 font-mono text-slate-900 dark:text-slate-100 transition-colors">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-6">
+    <div className="relative flex min-h-screen items-center justify-center p-4 bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-100 dark:from-slate-950 dark:via-[#091124] dark:to-slate-950 font-sans text-slate-900 dark:text-slate-100 transition-colors">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
+      </div>
+      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl p-6 sm:p-7">
         {/* WavesEdu identity */}
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 mb-6">
+        <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 pb-4 mb-6">
           <div className="flex items-center gap-3">
-            <img src="/wavesedu-logo.png" alt="WavesEdu" className="h-10 w-10 rounded" />
-            <span className="text-xs font-bold uppercase tracking-widest text-slate-900 dark:text-white">
-              <span className="block">WavesEdu</span>
-              <span className="mt-1 block text-[10px] font-medium normal-case tracking-normal text-slate-500">School Management by Waves Technology</span>
-            </span>
+            <img src="/wavesedu-logo.png" alt="WavesEdu" className="h-10 w-10 rounded-xl shadow-sm" />
+            <div>
+              <span className="block text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+                WavesEdu
+              </span>
+              <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                School Management by Waves Technology
+              </span>
+            </div>
           </div>
-          <SquareBadge status="SECURE" variant="active" />
+          <SquareBadge status="Secure" variant="active" />
         </div>
 
         {error && (
@@ -160,10 +168,11 @@ export default function LoginPage() {
           >
             {forgotMsg && (
               <div
-                className={`p-2.5 text-xs border ${
+                role={forgotMsg.type === 'error' ? 'alert' : 'status'}
+                className={`rounded-xl p-3 text-xs border ${
                   forgotMsg.type === 'success'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400 text-emerald-800 dark:text-emerald-200'
-                    : 'bg-amber-50 dark:bg-amber-950/60 border-amber-400 text-amber-800 dark:text-amber-200'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                    : 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200'
                 }`}
               >
                 {forgotMsg.text}
@@ -194,29 +203,32 @@ export default function LoginPage() {
         ) : (
           <form onSubmit={handleLogin} className="space-y-4">
             <SquareInput
-              label="User Identity / Official Email"
+              label="Official Email Address"
               type="email"
               required
               autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="user@school.org"
+              placeholder="name@school.org"
             />
 
             <div className="relative">
               <SquareInput
-                label="Security Passphrase"
+                label="Password"
                 type={showPassword ? 'text' : 'password'}
                 required
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
+                placeholder="Enter your password"
+                className="pr-14"
               />
               <button
                 type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-3 top-[30px] text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                className="absolute right-3 bottom-2 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 focus:outline-none focus:underline"
               >
                 {showPassword ? 'Hide' : 'Show'}
               </button>
@@ -229,7 +241,7 @@ export default function LoginPage() {
                   setForgotMode(true);
                   setError(null);
                 }}
-                className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
               >
                 Forgot Password?
               </button>
@@ -239,7 +251,7 @@ export default function LoginPage() {
               <SquareButton
                 type="submit"
                 variant="primary"
-                size="md"
+                size="lg"
                 className="w-full"
                 disabled={loading}
               >
@@ -249,9 +261,9 @@ export default function LoginPage() {
           </form>
         )}
 
-        <div className="mt-8 pt-3 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-500 flex justify-between">
-          <span>POLICY: NO-PERSISTENT-SENSITIVE-CACHE</span>
-          <span>POSTGRES RLS: ENFORCED</span>
+        <div className="mt-6 pt-4 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
+          <span>Encrypted session</span>
+          <span>Isolated school access</span>
         </div>
       </div>
     </div>

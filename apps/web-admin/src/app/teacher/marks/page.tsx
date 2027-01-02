@@ -589,13 +589,14 @@ export default function TeacherMarksPage() {
                             type="number"
                             min="0"
                             max={maxMarks}
+                            aria-label={`Marks for ${student.fullName}`}
                             disabled={isAbsent || loadingMarks}
                             value={score}
                             onChange={(e) => handleScoreChange(student.id, e.target.value)}
-                            className="w-24 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-1 text-slate-900 dark:text-white disabled:opacity-50 font-mono text-xs rounded-none focus:border-blue-500 focus:outline-none"
+                            className="w-24 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white disabled:opacity-50 font-sans tabular-nums text-xs rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
                           />
                         </td>
-                        <td className="py-2 px-3 text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800 font-bold">
+                        <td className="py-2 px-3 text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800 font-bold tabular-nums">
                           {pct.toFixed(1)}%
                         </td>
                         <td className="py-2 px-3 border-r border-slate-200 dark:border-slate-800">
@@ -613,6 +614,7 @@ export default function TeacherMarksPage() {
                         <td className="py-1.5 px-3">
                           <input
                             type="text"
+                            aria-label={`Remarks for ${student.fullName}`}
                             value={remarksMap[student.id] || gradeInfo.remarks}
                             onChange={(e) =>
                               setRemarksMap((prev) => ({
@@ -621,7 +623,7 @@ export default function TeacherMarksPage() {
                               }))
                             }
                             placeholder="Remarks..."
-                            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2 py-1 text-slate-700 dark:text-slate-300 font-mono text-xs rounded-none focus:border-blue-500 focus:outline-none"
+                            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-slate-700 dark:text-slate-200 font-sans text-xs rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
                           />
                         </td>
                       </tr>

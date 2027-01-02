@@ -23,6 +23,7 @@ export default function AdminIdCardsPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'STUDENT' | 'STAFF' | 'PARENT'>('STUDENT');
   const [search, setSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -51,8 +52,8 @@ export default function AdminIdCardsPage() {
 
         const res = await fetchWithAuth<IdCardsResponse>('/v1/school/id-cards');
         setData(res);
-      } catch {
-        router.push('/login');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load ID card records.');
       } finally {
         setLoading(false);
       }
@@ -105,8 +106,14 @@ export default function AdminIdCardsPage() {
             </SquareButton>
           </div>
 
+          {error && (
+            <div role="alert" className="no-print rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
+              {error}
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {(
                 [
                   { id: 'STUDENT', label: `Students (${data?.students.length || 0})` },
@@ -120,8 +127,8 @@ export default function AdminIdCardsPage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
                     activeTab === tab.id
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
                   {tab.label}

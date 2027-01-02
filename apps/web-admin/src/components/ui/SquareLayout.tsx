@@ -74,6 +74,7 @@ export function SquareLayout({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [sideToast, setSideToast] = useState<RealNotification | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const knownIdsRef = useRef<Set<string> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -136,20 +137,22 @@ export function SquareLayout({
   }, [session?.schoolId, fetchNotifications]);
 
   const handleMarkRead = async (id: string) => {
+    setActionError(null);
     try {
       await fetchWithAuth(`/v1/school/notifications/${id}/read`, { method: 'POST', body: '{}' });
       await fetchNotifications();
-    } catch {
-      // ignore
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to mark notification as read.');
     }
   };
 
   const handleMarkAllRead = async () => {
+    setActionError(null);
     try {
       await fetchWithAuth('/v1/school/notifications/read-all', { method: 'POST', body: '{}' });
       await fetchNotifications();
-    } catch {
-      // ignore
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to mark notifications as read.');
     }
   };
 
@@ -230,6 +233,24 @@ export function SquareLayout({
           onClose={() => setSideToast(null)}
           onNavigate={(href) => router.push(href)}
         />
+      )}
+
+      {/* 7. Non-Silent Error Toast for Notification Actions */}
+      {actionError && (
+        <div
+          role="alert"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] max-w-md w-[calc(100%-2rem)] rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/95 px-4 py-3 text-xs font-medium text-rose-800 dark:text-rose-200 shadow-lg flex items-center justify-between gap-3"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="font-bold text-rose-600 hover:text-rose-900 dark:text-rose-300 dark:hover:text-white shrink-0"
+          >
+            ✕
+          </button>
+        </div>
       )}
     </div>
   );

@@ -151,7 +151,7 @@ export function SchoolEmailConfigCard({ schoolId, schoolName, defaultEmail }: Sc
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
@@ -308,7 +308,7 @@ export function SchoolEmailConfigCard({ schoolId, schoolName, defaultEmail }: Sc
               type="button"
               disabled={saving || !encryptionReady}
               onClick={handleSave}
-              className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-500 disabled:opacity-50"
+              className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-500 disabled:opacity-50"
             >
               {saving ? 'Saving…' : 'Save Email Settings'}
             </button>

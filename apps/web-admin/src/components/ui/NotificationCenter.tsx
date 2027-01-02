@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 
 export interface RealNotification {
   id: string;
@@ -113,10 +113,21 @@ export function LoginNotificationModal({
 }) {
   const unread = notifications.filter((n) => !n.isRead);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
     <div
       id="login-notification-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4 font-sans"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="login-notification-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 font-sans"
     >
       <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950/50">
@@ -125,7 +136,7 @@ export function LoginNotificationModal({
               <BellSvg className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              <h2 id="login-notification-title" className="text-sm font-extrabold text-slate-900 dark:text-white">
                 Important Notifications & Pending Tasks
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -136,7 +147,7 @@ export function LoginNotificationModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 transition"
             aria-label="Close login notifications"
           >
             ✕
@@ -248,8 +259,21 @@ export function NotificationDrawer({
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
 }) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs font-sans">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="notification-drawer-title"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-sm font-sans"
+    >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
       <div
         id="notification-center-drawer"
@@ -258,7 +282,7 @@ export function NotificationDrawer({
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <BellSvg className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+            <h2 id="notification-drawer-title" className="text-sm font-extrabold text-slate-900 dark:text-white">
               Notifications & Pending Tasks
             </h2>
           </div>
@@ -275,7 +299,7 @@ export function NotificationDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 transition"
               aria-label="Close notification center"
             >
               ✕

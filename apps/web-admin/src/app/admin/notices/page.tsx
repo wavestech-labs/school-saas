@@ -6,6 +6,8 @@ import { Megaphone, Trash2, ExternalLink } from 'lucide-react';
 import { clearClientSession, fetchWithAuth, getActiveRole, setActiveSchoolId } from '@/lib/api';
 import { SquareLayout } from '@/components/ui/SquareLayout';
 import { UserSession } from '@/components/ui/SquareHeader';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { SquareButton } from '@/components/ui/SquarePrimitives';
 import { buildWhatsAppShareUrl } from '@/lib/whatsapp';
 
 interface NoticeItem {
@@ -28,6 +30,8 @@ export default function SchoolNoticesPage() {
   const [audience, setAudience] = useState<'ALL' | 'PARENTS' | 'STAFF'>('ALL');
   const [priority, setPriority] = useState<'HIGH' | 'NORMAL' | 'LOW'>('NORMAL');
   const [error, setError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<NoticeItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadNotices = useCallback(async () => {
     try {
@@ -89,12 +93,18 @@ export default function SchoolNoticesPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setError(null);
     try {
-      await fetchWithAuth(`/v1/school/notices/${id}`, { method: 'DELETE' });
-      setNotices((prev) => prev.filter((n) => n.id !== id));
+      await fetchWithAuth(`/v1/school/notices/${pendingDelete.id}`, { method: 'DELETE' });
+      setNotices((prev) => prev.filter((n) => n.id !== pendingDelete.id));
+      setPendingDelete(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete notice.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -124,53 +134,86 @@ export default function SchoolNoticesPage() {
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
-            {error}
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label="Dismiss error"
+              className="font-bold text-rose-600 hover:text-rose-800 dark:text-rose-300 dark:hover:text-white"
+            >
+              ✕
+            </button>
           </div>
         )}
 
-        <form onSubmit={handlePublish} className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Notice title (e.g. Winter Vacation Schedule)"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-          <textarea
-            rows={3}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder="Write the announcement details…"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-2">
-              <select
-                value={audience}
-                onChange={(e) => setAudience(e.target.value as 'ALL' | 'PARENTS' | 'STAFF')}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              >
-                <option value="ALL">All (Parents & Staff)</option>
-                <option value="PARENTS">Parents Only</option>
-                <option value="STAFF">Staff Only</option>
-              </select>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as 'HIGH' | 'NORMAL' | 'LOW')}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              >
-                <option value="NORMAL">Normal Priority</option>
-                <option value="HIGH">High Priority</option>
-                <option value="LOW">Low Priority</option>
-              </select>
+        <form onSubmit={handlePublish} className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="space-y-1">
+            <label htmlFor="notice-title" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Notice Title *
+            </label>
+            <input
+              id="notice-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Winter Vacation Schedule"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="notice-body" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Announcement Details *
+            </label>
+            <textarea
+              id="notice-body"
+              rows={3}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Write the announcement details…"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            />
+          </div>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              <div className="space-y-1">
+                <label htmlFor="notice-audience" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                  Audience
+                </label>
+                <select
+                  id="notice-audience"
+                  value={audience}
+                  onChange={(e) => setAudience(e.target.value as 'ALL' | 'PARENTS' | 'STAFF')}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                >
+                  <option value="ALL">All (Parents & Staff)</option>
+                  <option value="PARENTS">Parents Only</option>
+                  <option value="STAFF">Staff Only</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="notice-priority" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                  Priority
+                </label>
+                <select
+                  id="notice-priority"
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value as 'HIGH' | 'NORMAL' | 'LOW')}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                >
+                  <option value="NORMAL">Normal Priority</option>
+                  <option value="HIGH">High Priority</option>
+                  <option value="LOW">Low Priority</option>
+                </select>
+              </div>
             </div>
-            <button
+            <SquareButton
               type="submit"
+              variant="primary"
+              size="md"
               disabled={saving || !title.trim() || !body.trim()}
-              className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-500 disabled:opacity-50"
             >
               {saving ? 'Publishing…' : 'Publish Notice'}
-            </button>
+            </SquareButton>
           </div>
         </form>
 
@@ -185,7 +228,7 @@ export default function SchoolNoticesPage() {
             notices.map((n) => {
               const waText = `*${session?.schoolName || 'School Notice'}*\n*${n.title}*\n\n${n.body}`;
               return (
-                <div key={n.id} className="space-y-2 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                <div key={n.id} className="space-y-2 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -215,9 +258,10 @@ export default function SchoolNoticesPage() {
                       </a>
                       <button
                         type="button"
-                        onClick={() => handleDelete(n.id)}
-                        className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400"
+                        onClick={() => setPendingDelete(n)}
+                        className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/50 transition"
                         title="Delete notice"
+                        aria-label={`Delete notice ${n.title}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -229,6 +273,24 @@ export default function SchoolNoticesPage() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete Notice"
+        description={
+          pendingDelete
+            ? `Are you sure you want to permanently delete "${pendingDelete.title}"?`
+            : ''
+        }
+        consequence="This removes the notice from the school notice board for all recipients. This action cannot be undone."
+        confirmLabel="Delete Notice"
+        variant="danger"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+      />
     </SquareLayout>
   );
 }

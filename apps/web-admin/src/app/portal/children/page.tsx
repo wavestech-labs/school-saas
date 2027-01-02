@@ -111,13 +111,13 @@ export default function ParentChildrenPortalPage() {
                 Parent & Guardian Portal
               </h1>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Multi-Child Overview // Authorized Family Accounts
+                View attendance, fee invoices, and report cards for your linked children
               </p>
             </div>
           </div>
 
           {error && (
-            <div className="bg-red-50 dark:bg-red-950/80 border border-red-600 p-3 text-xs text-red-800 dark:text-red-200">
+            <div role="alert" className="rounded-xl bg-rose-50 dark:bg-rose-950/80 border border-rose-200 dark:border-rose-800 p-3 text-xs text-rose-800 dark:text-rose-200">
               [ACCESS BARRIER]: {error}
             </div>
           )}

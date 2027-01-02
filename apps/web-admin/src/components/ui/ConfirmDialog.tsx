@@ -76,7 +76,7 @@ export function ConfirmDialog({
       aria-describedby={descId}
     >
       <div
-        className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs"
+        className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
         onClick={() => {
           if (!loading) onCancel();
         }}

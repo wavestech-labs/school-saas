@@ -31,7 +31,8 @@ export function SquareTable<T>({
               {columns.map((col, idx) => (
                 <th
                   key={idx}
-                  className={`py-3 px-4 font-sans text-xs font-bold uppercase tracking-wider ${col.className || ''
+                  scope="col"
+                  className={`py-3 px-4 font-sans text-[11px] font-bold uppercase tracking-wider ${col.className || ''
                     }`}
                 >
                   {col.header}
@@ -41,17 +42,16 @@ export function SquareTable<T>({
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-sans">
             {isLoading ? (
-              <tr>
-                <td colSpan={columns.length} className="py-12 text-center text-slate-500 font-sans">
-                  <div className="flex items-center justify-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-blue-600 animate-ping"></span>
-                    <span>Querying Encrypted Ledger...</span>
-                  </div>
-                </td>
-              </tr>
+              Array.from({ length: 4 }).map((_, skeletonIdx) => (
+                <tr key={`skeleton-${skeletonIdx}`} aria-hidden="true">
+                  <td colSpan={columns.length} className="px-4 py-3.5">
+                    <div className="h-4 w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800/80" />
+                  </td>
+                </tr>
+              ))
             ) : data.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="py-8 text-center text-slate-500 font-sans">
+                <td colSpan={columns.length} className="py-10 px-4 text-center text-slate-500 dark:text-slate-400 font-sans">
                   {emptyMessage}
                 </td>
               </tr>

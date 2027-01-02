@@ -69,6 +69,7 @@ export default function AdminDashboardPage() {
   const [pendingTasks, setPendingTasks] = useState<PendingTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notifError, setNotifError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadData() {
@@ -108,6 +109,8 @@ export default function AdminDashboardPage() {
         if (notifFeed) {
           setNotifications(notifFeed.notifications || []);
           setPendingTasks(notifFeed.pendingTasks || []);
+        } else {
+          setNotifError('Notifications could not be loaded right now.');
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Failed to load dashboard';
@@ -129,8 +132,8 @@ export default function AdminDashboardPage() {
     window.location.reload();
   };
 
-  const completedStages = 5 - (setupStatus?.pendingStages.length ?? 3);
-  const progressPercent = Math.round((completedStages / 5) * 100);
+  const completedStages = setupStatus ? Math.max(0, 5 - setupStatus.pendingStages.length) : 0;
+  const progressPercent = setupStatus ? Math.round((completedStages / 5) * 100) : 0;
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
@@ -185,15 +188,22 @@ export default function AdminDashboardPage() {
         </div>
 
         {error && (
-          <div className="flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-            <span>[System Error]: {error}</span>
-            <button onClick={() => setError(null)} className="font-bold text-rose-500">✕</button>
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+            <span>{error}</span>
+            <button
+              type="button"
+              aria-label="Dismiss error"
+              onClick={() => setError(null)}
+              className="font-bold text-rose-600 hover:text-rose-800 dark:text-rose-300 dark:hover:text-white"
+            >
+              ✕
+            </button>
           </div>
         )}
 
         {/* 4 Real Metric KPI Cards */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Enrolled Students</span>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
@@ -212,7 +222,7 @@ export default function AdminDashboardPage() {
             </button>
           </div>
 
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Staff on Duty</span>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400">
@@ -231,7 +241,7 @@ export default function AdminDashboardPage() {
             </button>
           </div>
 
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Today Attendance</span>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400">
@@ -250,7 +260,7 @@ export default function AdminDashboardPage() {
             </button>
           </div>
 
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Fee Collection</span>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400">
@@ -277,7 +287,7 @@ export default function AdminDashboardPage() {
 
         {/* Guided Setup Wizard (only while incomplete) */}
         {setupStatus && !setupStatus.isSetupComplete && (
-          <div className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+          <div className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
             <div className="flex flex-col gap-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4 dark:border-blue-900/60 dark:bg-blue-950/40 md:flex-row md:items-center md:justify-between">
               <div className="flex items-center gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-500/20">
@@ -307,7 +317,7 @@ export default function AdminDashboardPage() {
                 <button
                   type="button"
                   onClick={() => router.push('/finance/structures')}
-                  className="shrink-0 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-blue-500"
+                  className="shrink-0 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-500"
                 >
                   Configure →
                 </button>
@@ -391,7 +401,7 @@ export default function AdminDashboardPage() {
         {/* Notifications & Pending Tasks */}
         <div
           id="page-notification-card"
-          className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+          className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -411,8 +421,13 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={async () => {
-                  await fetchWithAuth('/v1/school/notifications/read-all', { method: 'POST', body: '{}' });
-                  setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+                  setNotifError(null);
+                  try {
+                    await fetchWithAuth('/v1/school/notifications/read-all', { method: 'POST', body: '{}' });
+                    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+                  } catch (err) {
+                    setNotifError(err instanceof Error ? err.message : 'Unable to mark notifications as read.');
+                  }
                 }}
                 className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
               >
@@ -420,6 +435,12 @@ export default function AdminDashboardPage() {
               </button>
             )}
           </div>
+
+          {notifError && (
+            <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              {notifError}
+            </div>
+          )}
 
           {pendingTasks.length > 0 || notifications.length > 0 ? (
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -475,7 +496,7 @@ export default function AdminDashboardPage() {
 
         {/* Bottom Dual Panels */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Quick Actions</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -513,7 +534,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">Academic & Ledger Summary</h3>

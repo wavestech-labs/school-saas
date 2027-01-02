@@ -18,6 +18,7 @@ export default function HomeworkSharePage() {
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState('');
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadSession() {
@@ -60,9 +61,14 @@ export default function HomeworkSharePage() {
   const canShare = Boolean(className.trim() && subject.trim() && title.trim());
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(formattedMessage);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopyError(null);
+    try {
+      await navigator.clipboard.writeText(formattedMessage);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopyError('Could not copy automatically. Please select the preview text and copy it manually.');
+    }
   };
 
   const handleShareWhatsApp = () => {
@@ -93,7 +99,7 @@ export default function HomeworkSharePage() {
         </div>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block space-y-1 text-xs">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">Class / Section *</span>
@@ -158,7 +164,7 @@ export default function HomeworkSharePage() {
             </div>
           </div>
 
-          <div className="flex flex-col justify-between space-y-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-5 shadow-xs dark:border-emerald-900/60 dark:bg-emerald-950/20">
+          <div className="flex flex-col justify-between space-y-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-5 shadow-sm dark:border-emerald-900/60 dark:bg-emerald-950/20">
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
                 <MessageCircle className="h-4 w-4" />
@@ -168,6 +174,12 @@ export default function HomeworkSharePage() {
                 {formattedMessage}
               </pre>
             </div>
+
+            {copyError && (
+              <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                {copyError}
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-2.5">
               <button
