@@ -3,12 +3,16 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  Award,
+  Backpack,
   BookOpen,
+  Calculator,
   CalendarCheck,
   Globe,
   GraduationCap,
   IndianRupee,
   Megaphone,
+  PencilRuler,
   Send,
   ShieldCheck,
   Users,
@@ -173,25 +177,61 @@ export default function Home() {
               </div>
             </div>
 
-            {/* 3D Students & Books Artwork with Orbiting Academic Icons */}
+            {/* Stable 3D Students & Books Artwork inside 2 Clearly Visible Crossing School-Item Orbit Rings */}
             <div className="animate-fade-up relative flex items-center justify-center" style={{ animationDelay: '100ms' }}>
-              <div className="relative flex h-[270px] w-full max-w-[380px] items-center justify-center">
-                <div className="animate-orbit-spin pointer-events-none absolute h-[250px] w-[250px] rounded-full border border-dashed border-blue-400/50 dark:border-blue-500/40">
-                  <div className="animate-orbit-counter absolute -top-4 left-1/2 -translate-x-1/2 rounded-xl border border-white bg-white p-2 text-blue-600 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400">
-                    <BookOpen className="h-4 w-4" />
-                  </div>
-                  <div className="animate-orbit-counter absolute -bottom-4 left-1/2 -translate-x-1/2 rounded-xl border border-white bg-white p-2 text-indigo-600 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-indigo-400">
-                    <GraduationCap className="h-4 w-4" />
-                  </div>
-                  <div className="animate-orbit-counter absolute top-1/2 -left-4 -translate-y-1/2 rounded-xl border border-white bg-white p-2 text-emerald-600 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-emerald-400">
-                    <Globe className="h-4 w-4" />
+              <div className="relative flex h-[340px] w-full max-w-[440px] items-center justify-center">
+                {/* Orbit Ring 1 (Clearly visible blue crossing circle, clockwise) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+                >
+                  <div className="animate-orbit-spin relative h-[320px] w-[320px] rounded-full border-2 border-blue-500/75 shadow-[0_0_20px_rgba(59,130,246,0.18)] dark:border-blue-400/75">
+                    <div className="animate-orbit-counter absolute -top-5 left-1/2 -ml-5 flex h-10 w-10 items-center justify-center rounded-full border border-blue-200 bg-white text-blue-600 shadow-lg dark:border-blue-700 dark:bg-slate-900 dark:text-blue-400">
+                      <BookOpen className="h-5 w-5" />
+                    </div>
+                    <div className="animate-orbit-counter absolute -bottom-5 left-1/2 -ml-5 flex h-10 w-10 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-600 shadow-lg dark:border-indigo-700 dark:bg-slate-900 dark:text-indigo-400">
+                      <GraduationCap className="h-5 w-5" />
+                    </div>
+                    <div className="animate-orbit-counter absolute top-1/2 -right-5 -mt-5 flex h-10 w-10 items-center justify-center rounded-full border border-amber-200 bg-white text-amber-600 shadow-lg dark:border-amber-700 dark:bg-slate-900 dark:text-amber-400">
+                      <PencilRuler className="h-5 w-5" />
+                    </div>
                   </div>
                 </div>
-                <div className="animate-float-slow relative z-10 overflow-hidden rounded-3xl border border-white/80 bg-white p-1.5 shadow-2xl dark:border-slate-700/70">
+
+                {/* Orbit Ring 2 (Clearly visible cyan crossing ellipse + upright round school icons via outer ring) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+                  style={{ transform: 'rotate(38deg) scaleX(1.14) scaleY(0.72)' }}
+                >
+                  <div className="h-[330px] w-[330px] rounded-full border-2 border-cyan-500/80 shadow-[0_0_20px_rgba(6,182,212,0.2)] dark:border-cyan-400/75" />
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+                >
+                  <div
+                    className="animate-orbit-counter relative h-[356px] w-[356px] rounded-full border border-dashed border-cyan-500/35 dark:border-cyan-400/35"
+                    style={{ animationDuration: '28s' }}
+                  >
+                    <div className="animate-orbit-spin absolute -top-5 left-1/2 -ml-5 flex h-10 w-10 items-center justify-center rounded-full border border-emerald-200 bg-white text-emerald-600 shadow-lg dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-400" style={{ animationDuration: '28s' }}>
+                      <Backpack className="h-5 w-5" />
+                    </div>
+                    <div className="animate-orbit-spin absolute -bottom-5 left-1/2 -ml-5 flex h-10 w-10 items-center justify-center rounded-full border border-cyan-200 bg-white text-cyan-600 shadow-lg dark:border-cyan-700 dark:bg-slate-900 dark:text-cyan-400" style={{ animationDuration: '28s' }}>
+                      <Globe className="h-5 w-5" />
+                    </div>
+                    <div className="animate-orbit-spin absolute top-1/2 -left-5 -mt-5 flex h-10 w-10 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-600 shadow-lg dark:border-rose-700 dark:bg-slate-900 dark:text-rose-400" style={{ animationDuration: '28s' }}>
+                      <Calculator className="h-5 w-5" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Completely Stable Center Photo (never moves or overlaps orbital badges) */}
+                <div className="relative z-10 overflow-hidden rounded-full border-4 border-white bg-white p-1.5 shadow-2xl ring-2 ring-blue-500/20 dark:border-slate-100">
                   <img
                     src="/wavesedu-hero-school.jpg"
                     alt="Smiling students with open books and school essentials"
-                    className="h-[190px] w-[320px] rounded-2xl object-cover"
+                    className="block h-[215px] w-[215px] rounded-full object-cover object-center"
                   />
                 </div>
               </div>
