@@ -132,8 +132,52 @@ export default function AdminDashboardPage() {
     window.location.reload();
   };
 
-  const completedStages = setupStatus ? Math.max(0, 5 - setupStatus.pendingStages.length) : 0;
-  const progressPercent = setupStatus ? Math.round((completedStages / 5) * 100) : 0;
+  const setupStages = setupStatus
+    ? [
+        {
+          step: '01 SESSION',
+          ready: setupStatus.counts.academicYears > 0,
+          value: setupStatus.currentAcademicYear?.name || 'No Session',
+          action: setupStatus.counts.academicYears > 0 ? 'Manage Session →' : '+ Setup Session',
+          href: '/finance/structures',
+          tone: 'border-amber-200 bg-amber-50/60 dark:border-amber-800/60 dark:bg-amber-950/25',
+        },
+        {
+          step: '02 CLASSES',
+          ready: setupStatus.counts.classes > 0,
+          value: `${setupStatus.counts.classes} Configured`,
+          action: 'View Classes →',
+          href: '/admin/students',
+          tone: 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-800/60 dark:bg-emerald-950/25',
+        },
+        {
+          step: '03 SECTIONS',
+          ready: setupStatus.counts.sections > 0,
+          value: `${setupStatus.counts.sections} Sections`,
+          action: 'View Sections →',
+          href: '/admin/students',
+          tone: 'border-sky-200 bg-sky-50/60 dark:border-sky-800/60 dark:bg-sky-950/25',
+        },
+        {
+          step: '04 FACULTY',
+          ready: setupStatus.counts.staff > 0,
+          value: `${setupStatus.counts.staff} Teachers`,
+          action: 'Staff Roster →',
+          href: '/admin/staff',
+          tone: 'border-purple-200 bg-purple-50/60 dark:border-purple-800/60 dark:bg-purple-950/25',
+        },
+        {
+          step: '05 FEE HEADS',
+          ready: setupStatus.counts.feeHeads > 0,
+          value: `${setupStatus.counts.feeHeads} Categories`,
+          action: 'Configure Fees →',
+          href: '/finance/structures',
+          tone: 'border-yellow-200 bg-yellow-50/60 dark:border-yellow-800/60 dark:bg-yellow-950/25',
+        },
+      ]
+    : [];
+  const completedStages = setupStages.filter((stage) => stage.ready).length;
+  const progressPercent = setupStages.length > 0 ? Math.round((completedStages / setupStages.length) * 100) : 0;
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
@@ -325,48 +369,7 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              {[
-                {
-                  step: '01 SESSION',
-                  ready: setupStatus.counts.academicYears > 0,
-                  value: setupStatus.currentAcademicYear?.name || 'No Session',
-                  action: setupStatus.counts.academicYears > 0 ? 'Manage Session →' : '+ Setup Session',
-                  href: '/finance/structures',
-                  tone: 'border-amber-200 bg-amber-50/60 dark:border-amber-800/60 dark:bg-amber-950/25',
-                },
-                {
-                  step: '02 CLASSES',
-                  ready: setupStatus.counts.classes > 0,
-                  value: `${setupStatus.counts.classes} Configured`,
-                  action: 'View Classes →',
-                  href: '/admin/students',
-                  tone: 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-800/60 dark:bg-emerald-950/25',
-                },
-                {
-                  step: '03 SECTIONS',
-                  ready: setupStatus.counts.sections > 0,
-                  value: `${setupStatus.counts.sections} Sections`,
-                  action: 'View Sections →',
-                  href: '/admin/students',
-                  tone: 'border-sky-200 bg-sky-50/60 dark:border-sky-800/60 dark:bg-sky-950/25',
-                },
-                {
-                  step: '04 FACULTY',
-                  ready: setupStatus.counts.staff > 0,
-                  value: `${setupStatus.counts.staff} Teachers`,
-                  action: 'Staff Roster →',
-                  href: '/admin/staff',
-                  tone: 'border-purple-200 bg-purple-50/60 dark:border-purple-800/60 dark:bg-purple-950/25',
-                },
-                {
-                  step: '05 FEE HEADS',
-                  ready: setupStatus.counts.feeHeads > 0,
-                  value: `${setupStatus.counts.feeHeads} Categories`,
-                  action: 'Configure Fees →',
-                  href: '/finance/structures',
-                  tone: 'border-yellow-200 bg-yellow-50/60 dark:border-yellow-800/60 dark:bg-yellow-950/25',
-                },
-              ].map((stage) => (
+              {setupStages.map((stage) => (
                 <div key={stage.step} className={`flex flex-col justify-between space-y-3 rounded-2xl border p-4 ${stage.tone}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
