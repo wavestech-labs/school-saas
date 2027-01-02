@@ -15,14 +15,10 @@ export default {
       },
       fontFamily: {
         sans: [
-          "var(--font-inter)",
-          "Inter",
-          "system-ui",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "Segoe UI",
-          "Roboto",
-          "sans-serif",
+          '"Segoe UI Variable"',
+          '"Segoe UI"',
+          'Arial',
+          'sans-serif',
         ],
       },
       colors: {

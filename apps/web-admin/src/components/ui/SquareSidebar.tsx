@@ -195,7 +195,7 @@ export function SquareSidebar({
           <div className="flex items-center gap-3 overflow-hidden">
             <img src="/wavesedu-logo.png" alt="WavesEdu" className="h-10 w-10 rounded-xl object-cover shadow-md shadow-blue-500/20 shrink-0" />
             <div className="overflow-hidden">
-              <h2 className="font-semibold text-sm tracking-normal text-white truncate leading-snug">
+              <h2 className="font-semibold text-[15px] tracking-tight text-white truncate leading-snug">
                 WavesEdu
               </h2>
               <span className="text-[10px] font-medium text-blue-100/70 block truncate">
@@ -232,7 +232,7 @@ export function SquareSidebar({
                 onOpenNotifications();
                 handleLinkClick();
               }}
-              className="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-semibold rounded-xl text-slate-200 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition"
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl text-slate-200 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition"
             >
               <BellSvg className="w-4 h-4 shrink-0 text-amber-400" />
               <span className="flex-1 text-left truncate">Notifications & Tasks</span>
@@ -258,10 +258,10 @@ export function SquareSidebar({
                       href={item.href}
                       onClick={handleLinkClick}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`flex items-center gap-3 px-3.5 py-2 text-xs font-semibold rounded-xl transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-400/40 ${
+                      className={`flex items-center gap-3 px-3.5 py-2 text-sm rounded-xl transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-400/40 ${
                         isActive
-                          ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 font-bold'
-                          : 'text-slate-300 hover:text-white hover:bg-white/10'
+                          ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 font-semibold'
+                          : 'text-slate-300 font-medium hover:text-white hover:bg-white/10'
                       }`}
                     >
                       {item.icon && (

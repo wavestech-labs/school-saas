@@ -407,10 +407,10 @@ export default function StudentsDirectoryPage() {
       <div className="space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
             <div>
-              <h1 className="text-base font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              <h1 className="ms-page-title text-slate-900 dark:text-white">
                 Student Directory & Enrolment
               </h1>
-              <p className="text-xs text-slate-600 dark:text-slate-400">Searchable Master Roster // {students.length} students found</p>
+              <p className="ms-supporting text-slate-600 dark:text-slate-400 mt-1">Searchable master roster · {students.length} students found</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <SquareButton

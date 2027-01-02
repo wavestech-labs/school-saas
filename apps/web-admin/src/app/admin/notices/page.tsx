@@ -126,8 +126,8 @@ export default function SchoolNoticesPage() {
             <Megaphone className="h-4 w-4" />
           </span>
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Notice Board & Circulars</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h2 className="ms-page-title text-slate-900 dark:text-white">Notice Board & Circulars</h2>
+            <p className="ms-supporting text-slate-500 dark:text-slate-400">
               Publish school announcements and share them directly to WhatsApp groups at ₹0 cost.
             </p>
           </div>
@@ -149,7 +149,7 @@ export default function SchoolNoticesPage() {
 
         <form onSubmit={handlePublish} className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="space-y-1">
-            <label htmlFor="notice-title" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <label htmlFor="notice-title" className="block ms-label text-slate-700 dark:text-slate-300">
               Notice Title *
             </label>
             <input
@@ -161,7 +161,7 @@ export default function SchoolNoticesPage() {
             />
           </div>
           <div className="space-y-1">
-            <label htmlFor="notice-body" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <label htmlFor="notice-body" className="block ms-label text-slate-700 dark:text-slate-300">
               Announcement Details *
             </label>
             <textarea

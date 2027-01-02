@@ -99,7 +99,7 @@ export function SquareHeader({
         )}
         <div className="min-w-0">
           <h1
-            className="font-semibold text-sm sm:text-[15px] tracking-normal text-slate-900 dark:text-white leading-snug truncate max-w-[160px] xs:max-w-[220px] sm:max-w-xs md:max-w-md"
+            className="font-semibold text-[15px] sm:text-base tracking-tight text-slate-900 dark:text-white leading-snug truncate max-w-[160px] xs:max-w-[220px] sm:max-w-xs md:max-w-md"
             title={displaySchoolName}
           >
             {displaySchoolName}
@@ -170,7 +170,7 @@ export function SquareHeader({
           <div className="border-l border-slate-200 dark:border-slate-800 pl-2 sm:pl-3">
             <button
               onClick={onLogout}
-              className="text-xs font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-slate-600 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-300 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 hover:border-rose-200 transition"
+              className="text-sm font-semibold px-3 sm:px-3.5 py-1.5 rounded-xl text-slate-700 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-200 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 hover:border-rose-200 transition"
             >
               Logout
             </button>

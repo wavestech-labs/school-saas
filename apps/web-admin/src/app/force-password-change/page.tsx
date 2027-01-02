@@ -57,8 +57,8 @@ export default function ForcePasswordChangePage() {
           <div className="flex items-center gap-3">
             <img src="/wavesedu-logo.png" alt="WavesEdu" className="h-9 w-9 rounded-xl shadow-sm" />
             <div>
-              <h1 className="text-sm font-bold text-slate-900 dark:text-white">Change temporary password</h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Set a personal password to continue</p>
+              <h1 className="ms-card-heading text-slate-900 dark:text-white">Change temporary password</h1>
+              <p className="ms-supporting text-slate-500 dark:text-slate-400">Set a personal password to continue</p>
             </div>
           </div>
           <SquareBadge status="Required" variant="warning" />

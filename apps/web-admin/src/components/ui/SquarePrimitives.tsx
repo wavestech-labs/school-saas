@@ -14,11 +14,11 @@ export function SquareButton({
   ...props
 }: SquareButtonProps) {
   const base =
-    'rounded-xl font-sans text-xs font-semibold tracking-wide transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/20 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer';
+    'rounded-xl font-sans text-sm font-semibold leading-tight tracking-normal transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/20 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer';
 
   const sizeClasses = {
-    sm: 'px-3 py-1.5 text-xs',
-    md: 'px-4 py-2 text-xs',
+    sm: 'px-3.5 py-2 text-[13px]',
+    md: 'px-4 py-2 text-sm',
     lg: 'px-5 py-2.5 text-sm',
   };
 
@@ -54,18 +54,18 @@ export function SquareInput({ label, error, id, className = '', ...props }: Squa
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={inputId} className="block text-xs font-sans font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+        <label htmlFor={inputId} className="block text-sm font-sans font-medium text-slate-700 dark:text-slate-300 mb-1.5">
           {label}
         </label>
       )}
       <input
         id={inputId}
-        className={`w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 font-sans shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all ${
+        className={`w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 font-sans shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all ${
           error ? 'border-red-500 focus:ring-red-500/20' : ''
         } ${className}`}
         {...props}
       />
-      {error && <span className="text-xs text-red-600 dark:text-red-400 mt-1 block font-medium">{error}</span>}
+      {error && <span className="text-[13px] text-red-600 dark:text-red-400 mt-1 block font-medium">{error}</span>}
     </div>
   );
 }
@@ -82,13 +82,13 @@ export function SquareSelect({ label, error, id, options, className = '', ...pro
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={selectId} className="block text-xs font-sans font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+        <label htmlFor={selectId} className="block text-sm font-sans font-medium text-slate-700 dark:text-slate-300 mb-1.5">
           {label}
         </label>
       )}
       <select
         id={selectId}
-        className={`w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white font-sans shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all cursor-pointer ${
+        className={`w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-900 dark:text-white font-sans shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all cursor-pointer ${
           error ? 'border-red-500 focus:ring-red-500/20' : ''
         } ${className}`}
         {...props}
@@ -99,7 +99,7 @@ export function SquareSelect({ label, error, id, options, className = '', ...pro
           </option>
         ))}
       </select>
-      {error && <span className="text-xs text-red-600 dark:text-red-400 mt-1 block font-medium">{error}</span>}
+      {error && <span className="text-[13px] text-red-600 dark:text-red-400 mt-1 block font-medium">{error}</span>}
     </div>
   );
 }
@@ -146,11 +146,11 @@ export function SquareCard({ title, subtitle, children, action, className = '' }
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-5 py-3.5 bg-slate-50/50 dark:bg-slate-900/40 rounded-t-2xl">
           <div>
             {title && (
-              <h3 className="font-sans text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              <h3 className="ms-card-heading font-sans text-slate-900 dark:text-white">
                 {title}
               </h3>
             )}
-            {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="ms-supporting text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>}
           </div>
           {action && <div>{action}</div>}
         </div>

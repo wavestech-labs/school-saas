@@ -55,7 +55,7 @@ function ResetPasswordContent() {
     <div className="flex min-h-screen items-center justify-center p-4 bg-slate-50 dark:bg-slate-950 font-sans">
       <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-6 space-y-5">
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+          <span className="ms-card-heading text-slate-900 dark:text-white">
             Set New Password
           </span>
           <SquareBadge status="SECURE RESET" variant="active" />

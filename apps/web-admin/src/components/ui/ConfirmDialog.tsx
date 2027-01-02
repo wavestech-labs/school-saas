@@ -94,14 +94,14 @@ export function ConfirmDialog({
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-base font-bold text-slate-900 dark:text-white">
+            <h2 id={titleId} className="text-[18px] font-semibold leading-snug text-slate-900 dark:text-white">
               {title}
             </h2>
-            <p id={descId} className="mt-1.5 text-sm leading-5 text-slate-600 dark:text-slate-300">
+            <p id={descId} className="mt-1.5 text-sm font-normal leading-relaxed text-slate-600 dark:text-slate-300">
               {description}
             </p>
             {consequence && (
-              <div className={`mt-3 rounded-xl border px-3 py-2 text-xs leading-5 ${consequenceBox}`}>
+              <div className={`mt-3 rounded-xl border px-3 py-2 text-[13px] leading-5 ${consequenceBox}`}>
                 {consequence}
               </div>
             )}
@@ -114,7 +114,7 @@ export function ConfirmDialog({
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400/30 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400/30 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             {cancelLabel}
           </button>
@@ -122,7 +122,7 @@ export function ConfirmDialog({
             type="button"
             disabled={loading}
             onClick={() => void onConfirm()}
-            className={`rounded-xl px-4 py-2 text-xs font-bold shadow-sm transition focus:outline-none focus:ring-2 disabled:opacity-50 ${confirmBtn}`}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold shadow-sm transition focus:outline-none focus:ring-2 disabled:opacity-50 ${confirmBtn}`}
           >
             {loading ? 'Processing…' : confirmLabel}
           </button>

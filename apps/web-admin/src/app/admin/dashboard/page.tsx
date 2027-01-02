@@ -187,7 +187,7 @@ export default function AdminDashboardPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+              <h2 className="ms-page-title text-slate-900 dark:text-white">
                 School Overview
               </h2>
               {data?.schoolCode && (
@@ -201,7 +201,7 @@ export default function AdminDashboardPage() {
                 </span>
               )}
             </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 ms-supporting text-slate-500 dark:text-slate-400">
               Live enrollment, attendance, fees, and setup progress for your institution.
             </p>
           </div>
@@ -501,8 +501,8 @@ export default function AdminDashboardPage() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Quick Actions</h3>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <h3 className="ms-card-heading text-slate-900 dark:text-white">Quick Actions</h3>
+              <p className="mt-0.5 ms-supporting text-slate-500 dark:text-slate-400">
                 Direct shortcuts to daily operational modules
               </p>
             </div>
@@ -540,8 +540,8 @@ export default function AdminDashboardPage() {
           <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Academic & Ledger Summary</h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <h3 className="ms-card-heading text-slate-900 dark:text-white">Academic & Ledger Summary</h3>
+                <p className="mt-0.5 ms-supporting text-slate-500 dark:text-slate-400">
                   Verified system counters for this school
                 </p>
               </div>

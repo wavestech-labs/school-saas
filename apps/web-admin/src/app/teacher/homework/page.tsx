@@ -90,10 +90,10 @@ export default function HomeworkSharePage() {
     >
       <div className="mx-auto max-w-4xl space-y-5">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h2 className="ms-page-title text-slate-900 dark:text-white">
             Homework & WhatsApp Group Share
           </h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 ms-supporting text-slate-500 dark:text-slate-400">
             Compose today&apos;s homework once and share it to your class WhatsApp group in one tap — zero API cost, no bot risk.
           </p>
         </div>

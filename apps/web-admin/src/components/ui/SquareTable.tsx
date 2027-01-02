@@ -25,14 +25,14 @@ export function SquareTable<T>({
   return (
     <div className="w-full overflow-hidden border border-slate-200/80 dark:border-slate-800/80 rounded-2xl bg-white dark:bg-slate-900 shadow-sm">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs font-sans">
+        <table className="w-full text-left border-collapse text-sm font-sans">
           <thead className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300">
             <tr>
               {columns.map((col, idx) => (
                 <th
                   key={idx}
                   scope="col"
-                  className={`py-3 px-4 font-sans text-[11px] font-bold uppercase tracking-wider ${col.className || ''
+                  className={`py-3 px-4 font-sans text-[12.5px] font-semibold tracking-wide ${col.className || ''
                     }`}
                 >
                   {col.header}

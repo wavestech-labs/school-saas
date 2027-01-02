@@ -94,10 +94,10 @@ export default function AdminIdCardsPage() {
         <div className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3 no-print">
             <div>
-              <h1 className="text-base font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                Role-Templated Digital & Printable ID Cards
+              <h1 className="ms-page-title text-slate-900 dark:text-white">
+                Digital & Printable ID Cards
               </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="ms-supporting text-slate-500 dark:text-slate-400 mt-1">
                 Generate official ID cards with real School Logo & Role Templates for Students, Faculty, and Guardians
               </p>
             </div>

@@ -6,7 +6,11 @@ export default {
     "../../packages/online-guard/src/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {
-    extend: {},
+    extend: {
+      fontFamily: {
+        sans: ['"Segoe UI Variable"', '"Segoe UI"', 'Arial', 'sans-serif'],
+      },
+    },
   },
   plugins: [],
 }

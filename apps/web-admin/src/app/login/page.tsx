@@ -116,10 +116,10 @@ export default function LoginPage() {
           <div className="flex items-center gap-3">
             <img src="/wavesedu-logo.png" alt="WavesEdu" className="h-10 w-10 rounded-xl shadow-sm" />
             <div>
-              <span className="block text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+              <span className="block text-[20px] font-semibold leading-tight tracking-tight text-slate-900 dark:text-white">
                 WavesEdu
               </span>
-              <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span className="block text-[13px] font-normal text-slate-500 dark:text-slate-400">
                 School Management by Waves Technology
               </span>
             </div>

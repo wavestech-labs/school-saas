@@ -136,10 +136,10 @@ export function LoginNotificationModal({
               <BellSvg className="w-4 h-4" />
             </div>
             <div>
-              <h2 id="login-notification-title" className="text-sm font-extrabold text-slate-900 dark:text-white">
+              <h2 id="login-notification-title" className="ms-card-heading text-slate-900 dark:text-white">
                 Important Notifications & Pending Tasks
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="ms-supporting text-slate-500 dark:text-slate-400">
                 {pendingTasks.length} pending task(s) &bull; {unread.length} unread update(s)
               </p>
             </div>
@@ -282,7 +282,7 @@ export function NotificationDrawer({
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <BellSvg className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <h2 id="notification-drawer-title" className="text-sm font-extrabold text-slate-900 dark:text-white">
+            <h2 id="notification-drawer-title" className="ms-card-heading text-slate-900 dark:text-white">
               Notifications & Pending Tasks
             </h2>
           </div>
