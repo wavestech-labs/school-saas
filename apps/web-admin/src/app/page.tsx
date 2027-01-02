@@ -46,15 +46,13 @@ const FEATURES = [
 
 export default function Home() {
   const router = useRouter();
-  const [checkingSession, setCheckingSession] = useState(true);
+  const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
     async function routeAuthenticatedUser() {
       const token = getAuthToken();
-      if (!token) {
-        setCheckingSession(false);
-        return;
-      }
+      if (!token) return;
+      setRedirecting(true);
       try {
         const res = await fetchWithAuth<{
           valid: boolean;
@@ -63,7 +61,7 @@ export default function Home() {
         }>('/v1/session/verify');
         if (!res.valid) {
           clearClientSession();
-          setCheckingSession(false);
+          setRedirecting(false);
           return;
         }
         if (res.user.isSaasAdmin) {
@@ -86,16 +84,22 @@ export default function Home() {
         }
       } catch {
         clearClientSession();
-        setCheckingSession(false);
+        setRedirecting(false);
       }
     }
     routeAuthenticatedUser();
   }, [router]);
 
-  if (checkingSession) {
+  if (redirecting) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600 dark:border-slate-800 dark:border-t-blue-400" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-gradient-to-br from-blue-50 via-white to-cyan-50/70 font-sans dark:from-[#030712] dark:via-[#08152f] dark:to-[#062033]">
+        <div className="relative flex h-16 w-16 items-center justify-center">
+          <div className="absolute inset-0 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600 dark:border-slate-700 dark:border-t-cyan-400" />
+          <img src="/wavesedu-logo.png" alt="WavesEdu" className="h-10 w-10 rounded-xl shadow-sm" />
+        </div>
+        <p className="text-[14px] font-medium text-slate-600 dark:text-slate-300">
+          Opening your workspace…
+        </p>
       </div>
     );
   }

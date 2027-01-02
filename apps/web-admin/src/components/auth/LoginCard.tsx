@@ -194,7 +194,14 @@ export function LoginCard({ compact = false }: { compact?: boolean }) {
             placeholder="teacher@school.org"
           />
           <SquareButton type="submit" variant="primary" size="lg" className="w-full" disabled={sendingReset}>
-            {sendingReset ? 'Sending...' : 'Request Password Reset'}
+            {sendingReset ? (
+              <>
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />
+                <span>Sending…</span>
+              </>
+            ) : (
+              'Request Password Reset'
+            )}
           </SquareButton>
           <button
             type="button"
@@ -262,7 +269,14 @@ export function LoginCard({ compact = false }: { compact?: boolean }) {
               className="w-full"
               disabled={loading}
             >
-              {loading ? 'Signing in…' : 'Sign in'}
+              {loading ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />
+                  <span>Signing in…</span>
+                </>
+              ) : (
+                'Sign in'
+              )}
             </SquareButton>
           </div>
         </form>
